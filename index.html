@@ -3044,7 +3044,7 @@ canvas.addEventListener('pointerdown', e => {
   if (!canInput() || G.hold || (e.button !== undefined && e.button > 0)) return;
   if (G.dropping) return;
   // A tap on a closed bin must not remove a selected piece or trigger a nearby rack pick.
-  if (binTicket && G.mode === 'play' && !G.rescue && (!binStage || G.level < BIN_UNLOCK_LEVEL)
+  if (G.mode === 'play' && !G.rescue && (!binStage || G.level < BIN_UNLOCK_LEVEL)
       && (!G.cut || G.cut.mode === 'choose') && binTapped(e.clientX,e.clientY)) return;
   if (G.cut) { cutPointerDown(e); return; }
   if (binStage && binStage.beginBinTap(e)) return;
@@ -7323,16 +7323,12 @@ canvas.addEventListener('webglcontextrestored', () => {
 });
 
 /* ---------- 23. boot + loop ---------- */
-// An unlisted preview link, not a login. Do not load the optional scene on ordinary visits.
-const binTicket = new URLSearchParams(location.search).get('bin');
-async function loadBinPreview() {
-  if (!binTicket || !globalThis.crypto?.subtle) return null;
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(binTicket));
-  const hash = Array.from(new Uint8Array(digest), v => v.toString(16).padStart(2,'0')).join('');
-  if (hash !== '044de0cf8a0a10ab02b62976008e00b126efd69b7d6868283eff4dc5a33f166c') return null;
+// The bin is available to everyone from this level onward, including returning players.
+const BIN_UNLOCK_LEVEL = 20;
+async function loadBinStage() {
   await new Promise((resolve,reject) => {
     const script = document.createElement('script');
-    script.src = 'bin.js?v=16';
+    script.src = 'bin.js?v=17';
     script.onload = resolve; script.onerror = reject;
     document.head.appendChild(script);
   });
@@ -7351,18 +7347,16 @@ async function loadBinPreview() {
   });
 }
 $('#startBtn').disabled = true;
-const BIN_UNLOCK_LEVEL = 20;
 let binStage = null, binLoading = false;
 let BINW, BSTAGE, binStageCircle, binWorldTick, defectBump, exitBin, fillBinStageHeap, fitBinStageSet, skipKiln,
     hideBinAsk, moldKnock, refreshWaitingArea, rescueDistinct, rescuePlaced, rescueHint, rescueWarn,
     restartRescue, socPopulate, socUpdate, updateBinStageAmbience, updateKiln, updateMoldRattle, updateRescue;
 // Never make the title, main board, or a saved game wait for the extra scene.
 async function prepareBin() {
-  if (binStage || binLoading || G.level < BIN_UNLOCK_LEVEL || !binTicket) return;
+  if (binStage || binLoading || G.level < BIN_UNLOCK_LEVEL) return;
   binLoading = true;
   try {
-    const stage = await loadBinPreview();
-    if (!stage) return;
+    const stage = await loadBinStage();
     stage.loadTiles();
     ({ BINW, BSTAGE, binStageCircle, binWorldTick, defectBump, exitBin, fillBinStageHeap, fitBinStageSet, skipKiln,
       hideBinAsk, moldKnock, refreshWaitingArea, rescueDistinct, rescuePlaced, rescueHint, rescueWarn,
@@ -7371,7 +7365,7 @@ async function prepareBin() {
     for (const it of BINS.items) binLook(it);
     if (G.paused) syncBinMenu();
   } catch (err) {
-    console.warn('Bin preview unavailable', err);
+    console.warn('Bin stage unavailable', err);
   } finally {
     binLoading = false;
   }

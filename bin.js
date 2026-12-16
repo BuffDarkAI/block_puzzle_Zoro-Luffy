@@ -1,5 +1,5 @@
 'use strict';
-// Optional stage, initialized only for a preview link. Shared objects belong to the host game.
+// Loaded when the main game reaches the unlock level. Shared objects belong to the host game.
 function createBinStage(engine) {
   const { $, BIN, BINS, BOARD, EDGE_X, G, GRAIN, HORIZON, INSET, MAX_ANISO, PALETTE, PUD, PUD_GEO, SMEAR, SND, SPR, STAIN, TAU, TOP, TOWER, V3,
     animatePiece, applyCam, baseRackMood, binRecord, binTapped, BIN_UNLOCK_LEVEL, blobMesh, buildBoard, buildModel, camMove, camera, canvasTex,
