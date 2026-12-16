@@ -515,8 +515,8 @@ function drawTile(c, S, rec, dirt) {
     const n = rec.n, m = 6 * sp, cs = (S - 2 * m) / n, at = (x, y) => (x < 0 || y < 0 || x >= n || y >= n) ? null : rec.g[y * n + x];
     c.lineCap = 'round';
     const line = (x0, y0, x1, y1) => {
-      c.strokeStyle = 'rgba(44,112,92,.2)'; c.lineWidth = 2.4 * sp; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
-      c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 1.1 * sp; c.beginPath(); c.moveTo(x0 + 1.3 * sp, y0 + 1.3 * sp); c.lineTo(x1 + 1.3 * sp, y1 + 1.3 * sp); c.stroke();
+      c.strokeStyle = 'rgba(35,91,74,.47)'; c.lineWidth = 3.3 * sp; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.51)'; c.lineWidth = 1.3 * sp; c.beginPath(); c.moveTo(x0 + 1.3 * sp, y0 + 1.3 * sp); c.lineTo(x1 + 1.3 * sp, y1 + 1.3 * sp); c.stroke();
     };
     const solid = v => v !== '#' && v !== 'x';
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {

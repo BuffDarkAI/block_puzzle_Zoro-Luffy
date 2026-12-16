@@ -3817,9 +3817,7 @@ function loadTower(data) {
   TOWER.height = y;
 }
 
-// The floor of everything was made the same way. Under the wear, every square of it still shows, faintly, the outlines of what was packed
-// into it, and a pit here and there where its mould was faulty. Drawn on a layer of its own (8 by 8 squares, so it does not visibly repeat)
-// and laid over the floor's own texture in its shader.
+// Only the last three rows of tiles show the old shapes through the glaze.
 function floorPartition(n, r) { // a square of n by n cells: a few pits, the rest in pieces of three to five
   const N = n * n, g = new Int16Array(N).fill(-2), nbs = c => { const x = c % n, y = (c / n) | 0, o = []; if (x > 0) o.push(c - 1); if (x < n - 1) o.push(c + 1); if (y > 0) o.push(c - n); if (y < n - 1) o.push(c + n); return o; };
   const pits = 1 + ((r() * 3) | 0);
@@ -3860,7 +3858,7 @@ const FLOOR_LINES = canvasTex(1024, 1024, (c, W) => {
 FLOOR_LINES.premultiplyAlpha = true; // blended premultiplied, so the faint lines do not pick up dark fringes where they fade out
 floorMat.onBeforeCompile = sh => { // the floor's own texture repeats every 8 units, this layer every 16: half the scale, same grid
   sh.uniforms.lineMap = { value: FLOOR_LINES };
-  sh.fragmentShader = 'uniform sampler2D lineMap;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n\t{ vec4 ln = texture2D( lineMap, vUv * 0.5 ); diffuseColor.rgb = diffuseColor.rgb * ( 1.0 - ln.a ) + ln.rgb; }');
+  sh.fragmentShader = 'uniform sampler2D lineMap;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n\t{ vec4 ln = texture2D( lineMap, vUv * 0.5 ); ln *= 2.15 * smoothstep( 90.0, 95.0, vUv.x * 8.0 - 440.0 ); diffuseColor.rgb = diffuseColor.rgb * ( 1.0 - ln.a ) + ln.rgb; }');
 };
 floorMat.needsUpdate = true;
 
@@ -4098,6 +4096,12 @@ function splitStart(F) {
       S.strands.push({ u, y: lerp(0.07, 0.31, r() ** 0.8), neg, pos, max: (0.035 + r() * 0.17) * K.stretch, r: lerp(0.014, 0.042, r()), sag: lerp(0.3, 1, r()), neck: lerp(0.55, 0.92, r()), flat: lerp(0.5, 1, r()), tw: r() * TAU, kind: (r() * 3) | 0, on: false, snap: -1 });
     }
   }
+  // Keep the links visible during the pause before the last pull.
+  if (F.kind === 'tear') {
+    for (const s of S.strands) { s.hold = true; s.max = 0.96; }
+  } else if (G.rescue && S.strands.length) {
+    for (let i=0; i<S.strands.length; i+=3) { S.strands[i].hold = true; S.strands[i].max = 0.9; }
+  }
   // the face goes onto the skin of the halves, where it is, and tears with them (see splitFace)
   splitFace(p, S);
   for (const L of p.m.legs) L.userData.base0 = L.position.clone();
@@ -4227,13 +4231,14 @@ function splitStrands(F, dt) {
     if (!s.mesh) { s.geo = new THREE.BufferGeometry(); s.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((STRAND_SEG + 1) * STRAND_RAD * 3), 3)); s.geo.setIndex(STRAND_IDX);
       s.mesh = new THREE.Mesh(s.geo, mats[s.kind]); s.mesh.renderOrder = 2; s.mesh.frustumCulled = false; scene.add(s.mesh); }
     const a = splitPoint(F, s.neg, s.u, s.y, _sa), b = splitPoint(F, s.pos, s.u, s.y, _sb), L = a.distanceTo(b) / Math.max(1e-3, sc * (F.p.sc || 1));
-    if (s.snap < 0 && L > s.max) snapOne(F, s, a, b);
+    if (!s.hold && s.snap < 0 && L > s.max) snapOne(F, s, a, b);
     if (s.snap >= 0) { s.snap += dt; if (s.snap > 0.3) { s.dead = true; scene.remove(s.mesh); s.geo.dispose(); continue; } }
     strandTube(s, a, b, 1 - clamp(L / s.max) * 0.85, s.snap < 0 ? -1 : clamp(s.snap / 0.24), sc);
   }
 }
 function snapOne(F, s, a, b) {
   s.snap = 0; const m = _sm.copy(a).lerp(b, 0.5);
+  if (F.kind === 'tear') { juiceBurst(m.clone(), F.color, 2, 0.9, 0.07); return; }
   if (Math.random() < 0.7) juiceBurst(m.clone(), F.color ?? F.p.color, 1 + (Math.random() < 0.4 ? 1 : 0), 0.7, 0.05 * Math.max(0.8, G.cut.sc));
   SND.fiberPop && SND.fiberPop(F.kind === 'tearBin' || F.kind === 'rusty' ? 1.2 : 1);
 }
@@ -4372,51 +4377,91 @@ function startCutFx(p, seam) {
     else { F.nSnip = clamp(Math.round(F.len / 0.75), 3, 4); SND.snipOpen && SND.snipOpen(1); }
     setMood(p, 'scared');
   } else {
-    setMood(p, 'strain'); p.contort = 0.4; SND.groan && SND.groan(p);
+    setMood(p, 'strain'); p.contort = 0.4; if (F.kind === 'tear') SND.tear(TEAR.a1); SND.groan(p);
     const [ea, eb] = seamLocalEnds(p, seam); p.grip = [ea.setY(TOP), eb.setY(TOP)]; F.gripSrc = p.grip.map(v => v.clone());
-    p.fxArms = 'grip'; F.steps = F.kind === 'tearBin' ? tearStepsBin(F) : tearSteps(F); F.stepI = -1; F.stepT0 = 0;
+    p.fxArms = 'grip';
+    if (F.kind === 'tear') return;
+    F.steps = tearStepsBin(F); F.stepI = -1;
     F.from = { front: 0, gap: 0, rigid: 0, tilt: 0, dimple: 0 };
   }
 }
 
-// ---- sharp scissors: 서걱, 서걱 ----
-const CLEAN = { open: 0.31, close: 0.45, settle: 0.46 };
+// The original two catches and the long pause run on game time. Each
+// catch advances the actual cut by the same amount as the edge of the blade.
 function sciClean(F, dt) {
-  const p = F.p, sc = G.cut.sc, S = sciGeom(F, p), st = F.split.st, once = (k, fn) => { if (!F.fired.has(k)) { F.fired.add(k); fn(); } };
-  SCI.visible = true; const T0 = 0.34, per = CLEAN.open + CLEAN.close + CLEAN.settle;
-  const i = clamp(Math.floor((F.t - T0) / per), 0, F.nSnip - 1), tau = F.t - T0 - i * per, b = F.len / F.nSnip, wFrom = i * b, wTo = (i + 1) * b, last = i === F.nSnip - 1;
-  const pv0 = wFrom - S.reach(S.openMax), oEnd = last ? 0.03 : S.openFor(wTo - pv0);
-  let open, pv = pv0, biting = false;
-  if (F.t < T0) { const e = smooth(F.t / T0); open = lerp(0.25, S.openMax, e); pv = lerp(-1.5, pv0, e); F.trem = 0.5; }
-  else if (tau < CLEAN.open) { const e = smoother(tau / CLEAN.open), pPrev = i ? (i - 1) * b - S.reach(S.openMax) : pv0; open = lerp(i ? (F.endOpen ?? oEnd) : S.openMax, S.openMax, e); pv = lerp(pPrev, pv0, e); F.trem = 0.6; }
-  else if (tau < CLEAN.open + CLEAN.close) {
-    const e = smoother((tau - CLEAN.open) / CLEAN.close); open = lerp(S.openMax, oEnd, e); biting = true; F.trem = 0.75;
-    if (e >= 0.28) once('close' + i, () => { SND.seogeok && SND.seogeok(p, i); setMood(p, 'strain'); p.contort = Math.max(p.contort || 0, 0.6); p.fxBy = -0.025; F.shake = 0.9; });
-  } else {
-    open = oEnd; biting = true; F.endOpen = oEnd; F.trem = 0.85;
-    once('snip' + i, () => {
-      F.snips = i + 1; addSmear(p.color); F.shake = 1.2;
-      const tip = woundAt(F, Math.min(wTo, F.len) - 0.05); juiceBurst(tip, p.color, 4, 0.6, 0.06 * Math.max(0.8, sc));
-      if (F.snips >= F.nSnip) { snapAllStrands(F); separate(F); } else { SND.yelp && SND.yelp(p, i); setMood(p, 'agony', 0.42); p.contort = 1; p.contortHold = G.time + 0.32; }
+  const p = F.p, sc = G.cut.sc, S = sciGeom(F, p), st = F.split.st;
+  const once = (k, fn) => { if (!F.fired.has(k)) { F.fired.add(k); fn(); } };
+  const T0 = 0.5, i = clamp(Math.floor((F.t-T0)/BITE_T), 0, F.nSnip-1);
+  const tau = F.t - T0 - i*BITE_T, bite = F.len/F.nSnip, from = i*bite;
+  const b1 = BITE.open, b2 = b1+BITE.j1, b3 = b2+BITE.s1, b4 = b3+BITE.j2, b5 = b4+BITE.s2, b6 = b5+BITE.snap;
+  const pivot = from-S.reach(S.openMax), last = i === F.nSnip-1;
+  const angle = k => S.openFor(from + bite*k - pivot);
+  const o1 = angle(0.30), o2 = angle(0.62), end = last ? 0.03 : angle(1);
+  let open, pv = pivot, jit = 0, pinch = 0;
+  SCI.visible = true;
+  if (tau < 0) {
+    const e = smooth(F.t/T0);
+    open = lerp(0.2,0.6,e); pv = lerp(-1.6,pivot,e); F.trem = 0.55;
+  } else if (tau < b1) {
+    const e = smooth(tau/b1);
+    open = lerp(i ? F.endOpen : 0.6,S.openMax,e);
+    if (i) pv = lerp(pivot-bite,pivot,e);
+    F.trem = 0.7;
+  } else if (tau < b2) {
+    open = lerp(S.openMax,o1,easeIn((tau-b1)/BITE.j1)); F.trem = 0.8;
+  } else if (tau < b3) {
+    open = o1; jit = 1; pinch = 0.038; F.trem = 0.9;
+    once('j1'+i, () => {
+      SND.crunch(0.45); p.fxBy = -0.04; F.shake = 1.1; setMood(p,'strain');
+      p.contort = Math.max(p.contort || 0,0.7); oozeAt(F,uAt(F,from+bite*0.3),1,1);
     });
+  } else if (tau < b4) {
+    open = lerp(o1,o2,easeIn((tau-b3)/BITE.j2)); F.trem = 0.9;
+  } else if (tau < b5) {
+    open = o2; jit = 1.3; pinch = 0.061; F.trem = 1;
+    once('j2'+i, () => {
+      SND.crunch(1); p.fxBy = -0.065; F.shake = 1.3; p.contort = 1;
+      oozeAt(F,uAt(F,from+bite*0.62),1,1);
+    });
+  } else if (tau < b6) {
+    open = lerp(o2,end,easeIn((tau-b5)/BITE.snap)); F.trem = 1;
+  } else {
+    open = F.endOpen = end; jit = 0.6; F.trem = 1;
+    once('snap'+i, () => {
+      F.snips = i+1; SND.snip(p); F.shake = 1.5; addSmear(p.color); p.fxBy = -0.07;
+      juiceBurst(woundAt(F,Math.max(0.02,from+bite-0.1)),p.color,8,0.85,0.07*Math.max(0.8,sc));
+      if (last) {
+        sciPose(F,p,uAt(F,pv),open,0,sc);
+        st.front = uAt(F,F.len); separate(F);
+      } else {
+        SND.yelp(p,i); setMood(p,'agony',0.55); p.contort = 1; p.contortHold = G.time+0.4;
+      }
+    });
+    if (F.parts) return;
+    if (tau > b6+0.3) once('moan'+i, () => { SND.moan(p,1); setMood(p,'pain'); });
+    F.shake = Math.max(F.shake,1.15); oozeAt(F,uAt(F,from+bite),dt,7);
   }
-  if (F.parts) return;
-  const contact = pv + S.reach(open);
-  if (biting) F.cutW = Math.max(F.cutW ?? 0, Math.min(F.len, contact));
-  st.front = uAt(F, F.cutW ?? 0); st.gap = F.K.gap; st.wedge = biting ? F.K.wedge : F.K.wedge * 0.35; st.wedgeU = uAt(F, clamp(contact, 0, F.len));
-  F.pin = seamLocal(F, uAt(F, clamp(contact, 0, F.len)), S.yPiv);
-  sciPose(F, p, uAt(F, pv), open, biting ? 0.4 : 0, sc);
-  F.shake = Math.max(0.3, F.shake - dt * 2); p.fxBy = lerp(p.fxBy || 0, 0, clamp(dt * 7));
-  oozeOpen(F, dt, 3);
+  const contact = clamp(pv+S.reach(open),from,from+bite);
+  F.cutW = tau < b1 ? from : Math.max(F.cutW || 0,contact);
+  st.front = uAt(F,F.cutW); st.gap = F.K.gap;
+  st.wedge = F.K.wedge * (tau >= b1 ? 1 : 0.35); st.wedgeU = st.front;
+  st.pinch = lerp(st.pinch,pinch,clamp(dt*18)); st.pinchU = st.front;
+  F.pin = seamLocal(F,st.front,S.yPiv);
+  if (jit) open += (Math.random()-0.5)*0.03*jit;
+  sciPose(F,p,uAt(F,pv),open,jit,sc);
+  F.shake = Math.max(0.35,F.shake-dt*1.6); p.fxBy = lerp(p.fxBy || 0,0,clamp(dt*6));
 }
 
 // ---- blunt rusty scissors: they open with a squeal, press the block flat, chew at it, slip, and only then lurch through ----
 function rustyBites(F) {
-  const out = [];
-  for (let i = 0; i < F.nSnip; i++) out.push({ chews: 1 + (Math.random() < 0.42 ? 1 : 0), rest: i === F.nSnip - 1 ? 0.5 : rand(0.25, 0.39), slip: i > 0 && i < F.nSnip - 1 && Math.random() < 0.32 });
+  const out = [], stuck = 1 + Math.floor(Math.random()*(F.nSnip-2));
+  for (let i=0; i<F.nSnip; i++) {
+    const last = i === F.nSnip-1, slips = i === stuck || (F.nSnip === 6 && i === (stuck<=2 ? 4 : 1));
+    out.push({ chews: last || slips ? 3 : 2, rest: last ? 1.48 : slips ? 0.71 : rand(0.42,0.56), slip: slips });
+  }
   return out;
 }
-const RUSTY_T = { open: 0.25, press: 0.34, chew: 0.18, slip: 0.27, lurch: 0.12 };
+const RUSTY_T = { open: 0.28, press: 0.42, chew: 0.205, slip: 0.48, lurch: 0.145 };
 function sciRusty(F, dt) {
   const p = F.p, sc = G.cut.sc, S = sciGeom(F, p), st = F.split.st, once = (k, fn) => { if (!F.fired.has(k)) { F.fired.add(k); fn(); } };
   SCI.visible = true; const T0 = 0.55;
@@ -4434,15 +4479,19 @@ function sciRusty(F, dt) {
     open = lerp(i ? (F.endOpen ?? 0.2) : S.openMax * 0.9, S.openMax * 0.9, e); pv = lerp(pPrev, pv0, e); F.trem = 0.75;
     if (i) once('creak' + i, () => SND.rustyCreak && SND.rustyCreak(0.7 + Math.random() * 0.4));
   } else if (tau < tC) { // closes on it, and it does not cut: it presses the block down and squeezes it
-    const e = (tau - tP) / RUSTY_T.press; open = lerp(S.openMax * 0.9, oTouch, smooth(e)); pinch = 0.07 * smooth((e - 0.35) / 0.65); jit = 0.6; F.trem = 0.95;
+    const e = (tau - tP) / RUSTY_T.press; open = lerp(S.openMax * 0.9, oTouch, smooth(e)); pinch = 0.094 * smooth((e - 0.35) / 0.65); jit = 0.6; F.trem = 0.95;
     once('press' + i, () => { setMood(p, 'strain'); p.contort = Math.max(p.contort || 0, 0.8); });
     if (e > 0.6) once('crush' + i, () => { SND.dullBite && SND.dullBite(0.8); F.shake = 1.2; p.fxBy = -0.08; crackMore(p, i === 0 ? 0.35 : 0.5); });
   } else if (tau < tS) { // chews at it: a little more each time, grinding
     const j = Math.floor((tau - tC) / RUSTY_T.chew), e = ((tau - tC) % RUSTY_T.chew) / RUSTY_T.chew, ph = Math.sin(e * Math.PI);
-    open = oTouch - 0.05 * ph + 0.035 * Math.sin(e * TAU * 2); prog = lerp(wFrom, wTo, 0.16 * (j + smooth(e))); pinch = 0.07 + 0.025 * ph; jit = 1.4; F.trem = 1;
-    once('chew' + i + '_' + j, () => { SND.grind && SND.grind(0.8 + j * 0.2); SND.dullBite && SND.dullBite(0.45 + 0.15 * j); F.shake = 1.35; p.fxBy = -0.07; p.contort = 1; if (j === 1 && Math.random() < 0.6) crackMore(p, 0.6); if (j === 0) setMood(p, 'agony', 0.25); });
+    open = oTouch - 0.05 * ph + 0.035 * Math.sin(e * TAU * 2); prog = lerp(wFrom, wTo, 0.16 * (j + smooth(e))); pinch = 0.09 + 0.035 * ph; jit = 1.6; F.trem = 1;
+    once('chew' + i + '_' + j, () => { SND.grind && SND.grind(0.8 + j * 0.2); SND.dullBite && SND.dullBite(0.45 + 0.15 * j); F.shake = 1.35; p.fxBy = -0.07; p.contort = 1; if (j === 1 && Math.random() < 0.6) crackMore(p, 0.6); if (j === 0) {
+      setMood(p,'agony',0.32);
+      if (bt.slip || last) SND.groan(p);
+    } });
   } else if (tau < tL) { // it slips off: springs open, the block jerks, they bite again
     const e = (tau - tS) / RUSTY_T.slip; open = oTouch + (S.openMax * 0.55 - oTouch) * Math.sin(Math.min(1, e * 1.6) * Math.PI * 0.5) * (1 - smooth((e - 0.55) / 0.45)); prog = F.cutW ?? wFrom; pinch = 0.07 * smooth((e - 0.6) / 0.4); jit = 1.6;
+    pv -= 0.18 * Math.sin(e * Math.PI); // recoils without advancing the cut
     once('slip' + i, () => { SND.slipSqueak && SND.slipSqueak(); F.shake = 1.6; p.fxBy = 0.05; p.contort = 1; setMood(p, 'agony', 0.4); SND.yelp && SND.yelp(p, i); });
   } else if (tau < tR) { // and lurches through
     const e = (tau - tL) / RUSTY_T.lurch; open = lerp(oTouch - 0.04, oEnd, easeIn(e)); prog = lerp(lerp(wFrom, wTo, 0.16 * bt.chews), wTo, easeOut(e)); pinch = 0.07 * (1 - e); jit = 1;
@@ -4451,12 +4500,19 @@ function sciRusty(F, dt) {
       if (!last) { setMood(p, 'agony', 0.6); p.contort = 1; p.contortHold = G.time + 0.45; SND.yelp && SND.yelp(p, i + 1); } });
   } else { // it stops there, shaking on the blades
     const e = tau - tR; open = oEnd; prog = wTo; jit = 0.5; F.trem = 1; F.endOpen = oEnd;
-    if (!last && e > 0.22) once('cry' + i, () => { setMood(p, 'pain'); SND.moan && SND.moan(p, 1.05); });
+    if (!last && e > 0.29) once('cry' + i, () => {
+      setMood(p,'pain'); if (bt.slip) SND.sobWail(p,1.2); else SND.moan(p,1.15);
+    });
     if (last) { // the last of it will not cut: strands of it hold, it gets yanked off them
-      const k = clamp(e / Math.max(0.3, bt.rest));
-      st.rigid = 0.06 * Math.sin(Math.min(1, k * 1.3) * Math.PI * 0.5);
-      once('yank', () => { setMood(p, 'strain'); SND.stretchCreak && SND.stretchCreak(0.9); });
-      if (k > 0.85) once('free', () => { snapAllStrands(F); separate(F); });
+      const k = clamp(e / bt.rest);
+      // It almost comes free, recoils, then catches once more before the last tug.
+      st.rigid = 0.115*smooth(k/0.29) - 0.095*smooth((k-0.29)/0.16) + 0.155*easeIn(clamp((k-0.58)/0.4));
+      jit = k < 0.45 ? 1.4 : k < 0.58 ? 0.1 : 1.85;
+      F.shake = k < 0.45 ? 1.55 : k < 0.58 ? 0.45 : 1.95;
+      once('yank', () => { setMood(p,'strain'); SND.stretchCreak(1); SND.yelp(p,i); });
+      if (k >= 0.31) once('stuck', () => { setMood(p,'pain'); p.fxBy = -0.09; SND.moan(p,1.3); });
+      if (k >= 0.59) once('heave', () => { setMood(p,'strain',0.48); p.contort = 1; SND.stretchCreak(1.2); });
+      if (k >= 0.96) once('free', () => { snapAllStrands(F); separate(F); });
     }
   }
   if (F.parts) return;
@@ -4477,18 +4533,71 @@ function crackMore(p, chance) { // teeth ground so hard they crack, then break
 }
 
 // ---- tearing: a list of steps, each moving the front of the tear, how wide it stands open, and how far the halves have come apart ----
-function tearSteps(F) {
-  const p = F.p, j = () => rand(0.9, 1.12);
-  return [
-    { d: 0.80, dimple: 0.045, ease: smooth, on: () => { setMood(p, 'strain'); p.contort = 0.7; }, shake: [0.5, 1.2] },
-    { d: 0.25, front: 0.38 * j(), gap: 0.58, dimple: 0.03, ease: easeOut, on: () => { SND.tteudeuk && SND.tteudeuk(0.9); SND.yelp && SND.yelp(p, 0); setMood(p, 'agony', 0.5); p.contort = 1; p.contortHold = G.time + 0.3; tearSplash(F, 6); }, shake: [1.5, 1.2] },
-    { d: 0.76, gap: 0.5, on: () => { SND.moan && SND.moan(p, 1); setMood(p, 'pain'); }, ooze: 5, shake: [1.1, 1] },
-    { d: 0.25, front: 0.72 * j(), gap: 0.82, ease: easeOut, on: () => { SND.tteudeuk && SND.tteudeuk(1.05); SND.yelp && SND.yelp(p, 1); setMood(p, 'agony', 0.5); p.contort = 1; tearSplash(F, 7); }, shake: [1.6, 1.2] },
-    { d: 0.68, gap: 0.76, on: () => { setMood(p, 'strain'); SND.groan && SND.groan(p); }, ooze: 6, shake: [1.2, 1.1] },
-    { d: 0.39, front: 1, gap: 1, rigid: 0.03, ease: easeOut, on: () => { SND.tteudeuk && SND.tteudeuk(1.35, 1); SND.yelp && SND.yelp(p, 2); setMood(p, 'agony', 0.6); p.contort = 1; tearSplash(F, 8); }, shake: [1.7, 1.3] },
-    { d: 0.69, rigid: 0.08, tilt: 0.06, ease: smooth, on: () => { setMood(p, 'strain'); }, ooze: 7, shake: [1.3, 1.4] },
-    { d: 0.53, rigid: 0.2, tilt: 0.1, ease: easeIn, on: () => { SND.stretchCreak && SND.stretchCreak(0.7); }, end: () => { snapAllStrands(F); separate(F); }, shake: [1.6, 1.8] },
-  ];
+// The halves part on the second pull, but are still linked until the last pull.
+function tearMain(F,dt) {
+  const p = F.p, sc = G.cut.sc, st = F.split.st;
+  const once = (k, fn) => { if (!F.fired.has(k)) { F.fired.add(k); fn(); } };
+  const tA2 = TEAR.a1 + TEAR.p1, tSplit = tA2 + TEAR.a2;
+  const third = uAt(F, F.len * 0.33);
+  if (!F.parts) {
+    if (F.t < TEAR.a1) { // first pull: it strains against itself
+      const k = F.t / TEAR.a1; F.shake = 0.5 + 0.9 * k; F.trem = 0.7 + 0.2 * k; p.contort = Math.max(p.contort || 0, 0.4 + 0.5 * k);
+      if (F.t > 0.42) once('c1', () => { SND.crunch && SND.crunch(0.4); p.fxBy = -0.03; });
+    } else if (F.t < tA2) { // 드득 — something gives; it stops, shaking
+      once('t1', () => { SND.crunch && SND.crunch(1.05); SND.yelp && SND.yelp(p, 0); setMood(p, 'agony', 0.55); p.contort = 1; p.contortHold = G.time + 0.35; p.fxBy = -0.06;
+        const w = seamPointWorld(F, third); w.y -= TOP * sc * 0.3; juiceBurst(w, p.color, 7, 0.8, 0.07 * Math.max(0.8, sc)); });
+      if (F.t > TEAR.a1 + 0.35) once('m1', () => { SND.moan && SND.moan(p, 1); setMood(p, 'pain'); });
+      F.trem = 1; F.shake = 1.15; oozeAt(F, third, dt, 6);
+    } else { // second pull, until it comes apart
+      const k = (F.t - tA2) / TEAR.a2; F.trem = 0.9; F.shake = 1 + 0.5 * k; p.contort = Math.max(p.contort || 0, 0.6 + 0.4 * k);
+      once('a2', () => { setMood(p, 'strain'); SND.tear && SND.tear(TEAR.a2); });
+      if (k > 0.45) once('c2', () => { SND.crunch && SND.crunch(0.7); p.fxBy = -0.04; });
+      if (F.t >= tSplit) { st.front = uAt(F,F.len); separate(F,true); F.tGap = F.t; }
+    }
+    p.fxBy = lerp(p.fxBy || 0, 0, clamp(dt * 6));
+    if (!F.parts) { const gf = F.t < TEAR.a1 ? 0 : F.t < tA2 ? 0.38 + 0.1 * smooth((F.t - TEAR.a1) / TEAR.p1) : 0.48 + 0.47 * easeIn((F.t - tA2) / TEAR.a2); st.front = uAt(F,F.len*gf);
+      st.dimple = gf ? 0.02 : 0.06*smooth(F.t/TEAR.a1); st.gap = F.K.gap;
+    }
+    splitUpdate(F,dt);
+    followWound(F, dt);
+  } else {
+    const g = F.t - F.tGap;
+    if (F.echo && F.t >= F.echo.at) { SND.yelp(F.echo.q,2); F.echo = null; }
+    if (F.split.relax < 0) F.split.relax = 0;
+    if (!F.split.done) {
+      splitUpdate(F,dt);
+      if (F.snapped && F.t - F.snapped > 0.34) splitEnd(F);
+    }
+    if (!F.snapped) {
+      if (g < TEAR.p2) { // split, still held by strands: it stops again and shakes
+        const gap = 0.07 * easeOut(g / 0.25); F.shake = 1.2; F.trem = 1;
+        pushApart(F, gap, 0.02, 0.12 * easeOut(g / 0.25));
+        if (g > 0.3) once('m2', () => { const fq = mainPart(F.parts); if (fq) { SND.moan && SND.moan(fq, 1.1); setMood(fq, 'pain'); } });
+        oozeOpen(F,dt,8);
+      } else { // the last pull: the strands stretch thin
+        const k = clamp((g - TEAR.p2) / TEAR.a3), gap = 0.07 + 0.17 * easeIn(k); F.shake = 1.6; F.trem = 1;
+        once('a3', () => { SND.tear && SND.tear(TEAR.a3); const fq = mainPart(F.parts); if (fq) { setMood(fq, 'strain'); fq.contort = 0.9; } });
+        pushApart(F, gap, 0.035, 0.12 + 0.33 * easeIn(k));
+        if (k >= 1) { F.snapped = F.t; finishPull(F); }
+      }
+      followWound(F, dt);
+    } else {
+      const k = (F.t - F.snapped);
+      pushApart(F, 0.24 + 0.24 * easeOut(k / 0.25), 0, lerp(0.45, 1, smoother(k / 0.4)));
+      F.shake = Math.max(0, 1.2 - k * 3);
+      woundAftermath(F, k); followWound(F, dt);
+      if (k > 1.8 && !F.done) finishCut(F);
+    }
+  }
+}
+function finishPull(F) {
+  snapAllStrands(F);
+  for (const q of F.parts) {
+    q.fxArms = q.hasFace ? 'flail' : 'rest';
+    if (!q.hasFace) continue;
+    setMood(q,'pain'); setMood(q,'agony',1.05); q.contort = 1; q.contortHold = G.time+0.8;
+  }
+  SND.rip(); SND.scream(mainPart(F.parts));
 }
 function tearStepsBin(F) {
   const p = F.p, r = (a, b) => rand(a, b);
@@ -4506,8 +4615,15 @@ function tearStepsBin(F) {
     { d: 0.3, front: f4, gap: 1, ease: easeOut, on: () => { SND.tteudeukWet && SND.tteudeukWet(1.35, 1); SND.yelp && SND.yelp(p, 2); setMood(p, 'agony', 0.7); p.contort = 1; p.contortHold = G.time + 0.5; tearSplash(F, 10); crackMore(p, 0.8); }, shake: [1.8, 1.3] },
     { d: r(0.35, 0.5), gap: 0.94, on: () => { SND.moan && SND.moan(p, 1.2); }, ooze: 8, shake: [1.3, 1.1] },
     { d: 0.42, front: 1, rigid: 0.05, gap: 1, ease: easeOut, on: () => { SND.tteudeukWet && SND.tteudeukWet(1); setMood(p, 'strain'); tearSplash(F, 6); }, shake: [1.6, 1.3] },
-    { d: 0.7, rigid: 0.1, tilt: 0.05, ease: smooth, on: () => { SND.stretchCreak && SND.stretchCreak(1.1); }, ooze: 8, shake: [1.3, 1.5] }, // hanging on by strings of itself
-    { d: 0.55, rigid: 0.26, tilt: 0.1, ease: easeIn, end: () => { snapAllStrands(F); separate(F); }, shake: [1.7, 1.9] },
+    { d: 0.57, rigid: 0.17, tilt: 0.09, ease: easeIn, on: () => { SND.stretchCreak(1.1); SND.groan(p); }, ooze: 8, shake: [1.3, 1.65] },
+    { d: 0.18, rigid: 0.035, tilt: 0.01, gap: 0.65, ease: easeOut, on: () => {
+      SND.yelp(p,3); SND.tteudeukWet(0.72); p.fxBy = -0.08; setMood(p,'agony',0.4); p.contort = 1;
+    }, shake: [2,0.65] },
+    { d: 1.03, on: () => { SND.sobWail(p,1.3); setMood(p,'pain'); }, ooze: 7, shake: [0.85,0.35] },
+    { d: 0.68, rigid: 0.13, tilt: 0.06, gap: 1, ease: smooth, on: () => {
+      SND.stretchCreak(1.15); SND.groan(p); setMood(p,'strain'); p.contortHold = G.time+0.95; p.contort = 1;
+    }, ooze: 8, shake: [0.6,1.75] },
+    { d: 0.61, rigid: 0.29, tilt: 0.11, ease: easeIn, end: () => { snapAllStrands(F); separate(F); }, shake: [1.7, 2.1] },
   ];
 }
 function tearSplash(F, n) { const L = openLen(F); if (L < 0.04) return; for (let i = 0; i < 2; i++) { const w = woundAt(F, rand(Math.max(0.02, L - 0.5), L - 0.01)); juiceBurst(w, F.p.color, Math.ceil(n / 2), 0.95, 0.07 * Math.max(0.8, G.cut.sc)); } }
@@ -4534,6 +4650,7 @@ function tearRun(F, dt) {
 
 function updateCutFx(dt) {
   const c = G.cut; if (!c || c.mode !== 'anim') return; const F = c.fx; F.t += dt;
+  if (F.kind === 'tear') { tearMain(F,dt); return; }
   if (!F.parts) {
     if (F.style === 'scissors') { if (F.kind === 'rusty') sciRusty(F, dt); else sciClean(F, dt); } else tearRun(F, dt);
     if (!F.parts) { splitUpdate(F, dt); followWound(F, dt); return; }
@@ -4551,8 +4668,9 @@ function updateCutFx(dt) {
   if (F.split && !F.split.done) { if (F.split.relax < 0) F.split.relax = 0; splitUpdate(F, dt); if (F.split.relax > 1.1) splitEnd(F); }
   if (F.style === 'tear' && kk < 0.5) oozeOpen(F, dt, 10);
   if (F.echo && F.t >= F.echo.at) { if (F.echo.q.m) SND.yelp(F.echo.q, 2); F.echo = null; }
-  woundAftermath(F, kk); followWound(F, dt);
-  if (kk > 2.0 && !F.done) finishCut(F);
+  const after = kk - (G.rescue ? 0.4 : 0);
+  woundAftermath(F, after); followWound(F, dt);
+  if (after > 2 && !F.done) finishCut(F);
 }
 
 // how far along the seam a point the finger touched lies (for which way the cut goes)
@@ -5039,12 +5157,15 @@ function flInit() {
 }
 function flAdd(pos, vel, size, ci, tear, depth) {
   flInit(); const L = tear ? FL.tears : FL.drops; if (L.length >= (tear ? 90 : FL.cap)) L.shift();
-  L.push({ p: pos.clone(), v: vel.clone(), s0: size, r: size * 0.3, ci, t: 0, depth: depth || 0, wob: Math.random() * TAU });
+  L.push({ p: pos.clone(), v: vel.clone(), s0: size, r: size * (tear || depth ? 0.3 : 0.41), ci, t: 0, depth: depth || 0, wob: Math.random() * TAU });
 }
 function juiceDrop(pos, ci, vel, size = 0.075) { flAdd(pos, vel, size, ci, false, 0); }
 function tearDrop(pos, vel, size = 0.04) { flAdd(pos, vel, size, -1, true, 0); }
 function flLand(d, gy, tear) {
   const at = V3(d.p.x, gy, d.p.z), sp = d.v.length();
+  // Secondary droplets are already drawn around the splash in SPLAT.
+  // Keep their bounce without letting them evict a whole pool or play a second drip.
+  if (d.depth) return;
   addPuddle(at, tear ? -1 : d.ci, d.s0 * rand(0.95, 1.6), d.v);
   if (!tear && d.depth < 1 && d.s0 > 0.045 && sp > 2.6) { // it hits hard: a few small droplets jump back out of the splash
     const n = 2 + ((Math.random() * 3) | 0), hv = Math.hypot(d.v.x, d.v.z), dx = hv > 0.2 ? d.v.x / hv : 0, dz = hv > 0.2 ? d.v.z / hv : 0;
@@ -5107,24 +5228,33 @@ function addPuddle(pos, ci, size, vel) {
     size = Math.min(size, 0.1);
   }
   for (const q of PUD) if (q.ci === ci && Math.hypot(q.mesh.position.x - pos.x, q.mesh.position.z - pos.z) < q.r * 0.95 + size * 0.6 && Math.abs(q.mesh.position.y - y) < 0.05) {
-    q.r = Math.min(Math.sqrt(q.r * q.r + size * size * 0.45), q.max); q.t = 0; q.grow = Math.min(q.grow, 0.75); return; } // it runs into a pool already there and makes it bigger
-  if (PUD.length > 80) dropPuddle(PUD.shift());
+    q.r = Math.min(Math.sqrt(q.r * q.r + size * size * 0.45), q.max); q.t = 0; q.grow = Math.min(q.grow, 0.75);
+    q.dried = false; q.mesh.material.opacity = tear ? 0.5 : 0.97; q.mesh.material.roughness = tear ? 0.02 : 0.16;
+    return; } // it runs into a pool already there and makes it bigger
+  if (PUD.length >= 81) {
+    // A new speck must not replace a large, fresh splash. Keep the same draw budget.
+    const value = q => q.r * (q.tear ? 0.25 : 1) * q.mesh.material.opacity / (1 + q.t / 15);
+    let least = 0;
+    for (let i=1; i<PUD.length; i++) if (value(PUD[i]) < value(PUD[least])) least = i;
+    if (value(PUD[least]) > size * (tear ? 0.125 : 0.97)) return;
+    dropPuddle(PUD.splice(least,1)[0]);
+  }
   const hv = vel ? Math.hypot(vel.x, vel.z) : 0, slant = hv > 1.5, variant = slant ? 5 + ((Math.random() * 3) | 0) : (Math.random() * 5) | 0, T = SPLAT[variant];
-  const mat = new THREE.MeshStandardMaterial({ map: T.map, normalMap: T.nrm, normalScale: new THREE.Vector2(1.3, 1.3), color: tear ? TEAR_COL : juiceColor(ci), roughness: tear ? 0.02 : 0.06, metalness: 0,
-    transparent: true, opacity: tear ? 0.5 : 0.97, depthWrite: false, envMap: ENV, envMapIntensity: tear ? 1.3 : 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); ENV_USERS.push(mat);
+  const mat = new THREE.MeshStandardMaterial({ map: T.map, normalMap: T.nrm, normalScale: new THREE.Vector2(1.3, 1.3), color: tear ? TEAR_COL : juiceColor(ci).clone().multiplyScalar(0.84), roughness: tear ? 0.02 : 0.16, metalness: 0,
+    transparent: true, opacity: tear ? 0.5 : 0.97, depthWrite: false, envMap: ENV, envMapIntensity: tear ? 1.3 : 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); ENV_USERS.push(mat);
   const mesh = new THREE.Mesh(SPLAT_GEO, mat); mesh.position.set(pos.x, y + 0.005 + Math.random() * 0.002, pos.z); mesh.renderOrder = 1;
   mesh.rotation.y = slant ? Math.atan2(-vel.z, vel.x) : rand(0, TAU); // thrown out the way it was going
   const q = { mesh, t: 0, r: size * (slant ? 1.25 : 1), ci, tear, max: y > BOARD.surf + 0.05 ? 0.13 : Math.max(0.32, size * 4.5), sq: slant ? rand(0.62, 0.8) : rand(0.8, 1), grow: 0 };
   scene.add(mesh); PUD.push(q); fitPuddle(q);
 }
-function fitPuddle(q) { const k = q.r * (0.5 + 0.5 * easeOut(q.grow)); q.mesh.scale.set(k, 1, k * q.sq); }
+function fitPuddle(q) { const k = q.r * (q.tear ? 1 : 1.49) * (0.5 + 0.5 * easeOut(q.grow)); q.mesh.scale.set(k, 1, k * q.sq); }
 function dropPuddle(q) { scene.remove(q.mesh); const i = ENV_USERS.indexOf(q.mesh.material); if (i >= 0) ENV_USERS.splice(i, 1); q.mesh.material.dispose(); }
 function updatePuddles(dt) {
   for (let i = PUD.length - 1; i >= 0; i--) {
     const q = PUD[i]; q.t += dt;
     if (q.grow < 1) { q.grow = Math.min(1, q.grow + dt / 0.22); fitPuddle(q); } // it spreads out where it landed
     if (q.tear) { if (q.t > 12) { q.mesh.material.opacity = 0.5 * clamp(1 - (q.t - 12) / 5); if (q.t > 17) { dropPuddle(q); PUD.splice(i, 1); } } continue; } // tears dry up and leave nothing
-    if (q.t > 70) { if (!q.dried) { q.dried = true; stainFrom(q); saveStains(); } q.mesh.material.opacity = 0.97 * clamp(1 - (q.t - 70) / 12); q.mesh.material.roughness = lerp(0.06, 0.5, clamp((q.t - 70) / 8)); if (q.t > 82) { dropPuddle(q); PUD.splice(i, 1); } }
+    if (q.t > 70) { if (!q.dried) { q.dried = true; stainFrom(q); saveStains(); } q.mesh.material.opacity = 0.97 * clamp(1 - (q.t - 70) / 12); q.mesh.material.roughness = lerp(0.16, 0.5, clamp((q.t - 70) / 8)); if (q.t > 82) { dropPuddle(q); PUD.splice(i, 1); } }
   }
 }
 function clearPuddles() { let n = 0; for (const q of PUD) { if (!q.dried && !q.tear) { stainFrom(q); n++; } dropPuddle(q); } PUD.length = 0; if (n) saveStains(); }
@@ -5556,15 +5686,17 @@ const SND = (() => {
   /* --- a shriek: high, strained, rough (fast flutter in loudness and pitch), voice cracking, cut off hard --- */
   function lowWail(p, long, n=0) {
     if (!ready()) return;
-    const d=long ? 1.23 : rand(0.34,0.44);
+    const d=long ? 1.68 : rand(0.38,0.47);
     const f = (p.binFace===0 ? 178 : p.binFace===1 ? 202 : 189) + Math.min(3,n)*5;
     // Keep the grain of the recorded voice behind the lower, breaking open vowel.
     cry(p,{rate:clamp(cryRate(p)*0.55,0.46,0.62),from:rand(0.11,0.23),
       len:d*0.51, attack:0.04,scoop:0.8,fade:d*0.31,fall:0.68,lp:2750,vol:long?0.082:0.060,wet:0.12,focus:true});
+    // The long cry catches, comes back once, then runs out of air.
     vox(p,{f0:f,dur:d,vary:0.06,fs:0.95,
       pitch:[[0,0.83],[d*0.15,1.27],[d*0.36,1.13],[d*0.46,1.26],[d*0.72,0.95],[d,0.69]],
       vowels:[[0,'eo'],[d*0.13,'a'],[d*0.57,'a'],[d*0.85,'eo'],[d,'eu']],
-      env:[[0.04,0.72],[d*0.21,1],[d*0.39,0.75],[d*0.48,0.97],[d*0.72,0.69],[d,0]],
+      env:long ? [[0.04,0.76],[0.19,1],[0.49,0.86],[0.62,0.31],[0.74,1],[1.05,0.78],[1.31,0.45],[d,0]]
+        : [[0.04,0.72],[d*0.21,1],[d*0.39,0.75],[d*0.48,0.97],[d*0.72,0.69],[d,0]],
       vib:61,vibHz:5.1,jit:150,rasp:0.83,drive:2.9,breath:0.31,trem:[9,0.19],
       lp:3650,vol:long?0.044:0.038,wet:0.135,focus:true});
   }
@@ -6042,8 +6174,8 @@ const SND = (() => {
         noise(t + 0.15, 0.0008, 0.02, 0.09, 'bandpass', 950, 700, 2.5, { pan, wet: 0.05 }); }
     },
     snotPop(p) { if (!ready()) return; const t = now(), pan = panOf(p); tone('sine', 520, 1500, t, 0.001, 0.03, 0.04, { glide: 0.02, pan, wet: 0.1 }); noise(t, 0.0005, 0.012, 0.06, 'bandpass', 2400, 2000, 2, { pan, wet: 0.05 }); },
-    sobWail(p, k = 1) { // 흐어엉, then the breath catching: 흑, 흑
-      vox(p, { f0: 420 * (0.95 + Math.random() * 0.1), dur: 1.05, vary: 0.08, fs: 1.12,
+    sobWail(p, k = 1) { // 흐어엉, then the breath catches
+      vox(p, { f0: (G.rescue ? 240 : 420) * (0.95 + Math.random() * 0.1), dur: 1.05, vary: 0.08, fs: 1.12,
         pitch: [[0, 1.0], [0.12, 1.22], [0.45, 1.08], [0.8, 0.92], [1.05, 0.8]],
         vowels: [[0, 'eu'], [0.15, 'eo'], [0.7, 'eo'], [1.05, 'eu']],
         env: [[0.06, 0.5], [0.2, 0.95], [0.6, 0.75], [0.9, 0.35], [1.05, 0]],
@@ -6325,7 +6457,7 @@ async function loadBinPreview() {
   if (hash !== '044de0cf8a0a10ab02b62976008e00b126efd69b7d6868283eff4dc5a33f166c') return null;
   await new Promise((resolve,reject) => {
     const script = document.createElement('script');
-    script.src = 'bin.js?v=2';
+    script.src = 'bin.js?v=3';
     script.onload = resolve; script.onerror = reject;
     document.head.appendChild(script);
   });
