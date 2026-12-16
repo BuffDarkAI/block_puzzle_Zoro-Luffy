@@ -39,6 +39,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px;
   box-shadow:0 2px 10px #b48a5a1f;position:relative;z-index:3}
 .brand{display:flex;align-items:center;gap:9px;min-width:0}
 .logo{width:30px;height:30px;flex:none;filter:drop-shadow(0 2px 2px #c0704a40)}
+.bin-logo,body.inBin .block-logo{display:none}
+body.inBin .bin-logo{display:block}
 h1{margin:0;font-size:22px;font-weight:800;letter-spacing:-.03em;white-space:nowrap}
 #levelLabel{position:absolute;left:50%;transform:translateX(-50%);font-weight:800;font-size:17px;
   background:#fff;border:2px solid #ffd7a8;color:#a2512f;border-radius:999px;padding:4px 14px;
@@ -70,10 +72,10 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:10px;
   font-size:14px;color:#8a5a3a;box-shadow:0 2px 0 #ead2b0}
 #helpBtn[aria-pressed=true]{background:#fff2c9;border-color:#f2b84b;box-shadow:0 2px 0 #f2b84b}
 #helpBtn:disabled{opacity:.35}
-#count{font-weight:800;font-size:15px;color:#8a5a3a;white-space:nowrap;font-variant-numeric:tabular-nums}
-#count small{font-size:13px;color:#b59272;font-weight:700}
-#saved{display:flex;flex-direction:column;align-items:center;line-height:1.08;font-weight:800;color:#8a5a3a;white-space:nowrap;font-variant-numeric:tabular-nums}
-#saved small{font-size:11px;font-weight:700;color:#b59272}#saved b{font-size:16px}
+#count,#saved{font-weight:800;font-size:15px;color:#8a5a3a;white-space:nowrap;font-variant-numeric:tabular-nums}
+#count small,#saved small{font-size:13px;color:#b59272;font-weight:700}
+#saved svg{vertical-align:-.12em;width:1em;height:1em;fill:currentColor}
+#savedLbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #saved[hidden],#count[hidden]{display:none}
 #fade{position:absolute;inset:0;pointer-events:none;opacity:0;background:#8d979d;z-index:2}
 #binAsk{position:absolute;left:50%;top:50%;z-index:3;display:inline-flex;align-items:center;gap:8px;
@@ -105,23 +107,7 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:10px;
 #skipKiln:focus-visible{outline:3px solid #ffcf5c;outline-offset:3px}
 #skipKiln[hidden]{display:none}
 body.cinema footer>*{visibility:hidden}
-@media(max-width:680px){
-  body.inBin .brand h1{display:none}
-  body.inBin #levelLabel{position:static;transform:none;margin-right:auto;padding-inline:9px;font-size:14px}
-}
-@media(max-width:380px){
-  body.inBin .brand{display:none}
-  body.inBin #levelLabel{font-size:13px;padding-inline:7px}
-}
 #pauseDlg .card{max-height:94dvh;overflow:auto;overscroll-behavior:contain}
-@media(max-width:480px){
-  body.inBin #arcadeFace{bottom:auto;top:4px}
-  body.inBin footer{flex-wrap:wrap;justify-content:center;gap:3px 10px}
-  body.inBin #hint{flex-basis:100%;min-height:2.7em;justify-content:center;text-align:center}
-  body.inBin .tools{width:100%;justify-content:flex-end;gap:12px}
-  body.inBin #saved{margin-left:auto}
-  body.inBin #cutBtn{max-width:44vw}
-}
 @media(max-height:520px){
   .title-card{max-height:96dvh;overflow:auto;padding-block:8px}
   .big-logo{height:68px}
@@ -166,10 +152,18 @@ nav button.nudge{animation:nudge .9s ease-in-out infinite;border-color:#ff8a5c;c
   footer{min-height:48px}
 }
 @media (max-width:520px){ #levelLabel{position:static;transform:none;margin-right:auto} }
-@media (max-width:420px){ .tools{gap:6px} #helpBtn{padding:6px 10px} #cutBtn{padding:5px 9px 5px 8px;font-size:14px} #count{font-size:14px}
-  header{gap:8px} .brand{gap:7px} h1{font-size:16px} #levelLabel{font-size:14px;padding:3px 10px}
-  nav{gap:5px} nav button{width:35px;height:35px;border-radius:10px} nav svg{width:18px;height:18px} }
-@media (max-width:380px){ .brand h1{display:none} }
+@media (max-width:465px){
+  header{padding-inline:10px;gap:6px}
+  .brand{gap:5px} h1{font-size:16px}
+  #levelLabel{font-size:13px;padding:3px 7px}
+  nav{gap:5px} nav button{width:35px;height:35px;border-radius:10px} nav svg{width:18px;height:18px}
+}
+@media (max-width:385px){
+  header{padding-inline:7px;gap:4px}
+  .brand{gap:4px} .logo{width:23px;height:23px} h1{font-size:14px}
+  #levelLabel{font-size:12.5px;padding-inline:5px}
+  nav{gap:4px} nav button{width:33px}
+}
 @media (max-height:520px){
   header{padding-top:4px;padding-bottom:4px} footer{min-height:40px;padding-top:4px;padding-bottom:4px}
 }
@@ -183,14 +177,36 @@ html:lang(zh){font-family:system-ui,sans-serif}
   #hint{min-width:0;overflow-wrap:anywhere}
   .brand h1{overflow:hidden;text-overflow:ellipsis}
 }
-@media (max-width:480px){
-  :is(html:lang(ja),html:lang(en)) .brand h1{display:none}
+@media (max-width:495px){
+  :is(html:lang(ja),html:lang(en)) h1{font-size:clamp(12px,calc(5vw - 6px),16px)}
+  footer{gap:7px} .tools{gap:7px}
+  #cutBtn{padding-inline:8px}
+  #helpBtn{padding-inline:10px}
 }
+@media (max-width:465px){
+  footer{padding-inline:8px;gap:6px}
+  .tools{gap:6px}
+  #hint{font-size:clamp(12px,3.25vw,13px)}
+  #cutBtn{font-size:14px;gap:3px;padding:5px 6px}
+  #helpBtn{padding:6px 8px}
+  #count,#saved{font-size:14px}
+}
+@media (max-width:430px){
+  /* Keep the remaining count and the full accessible name beside the scissors. */
+  #cutBtn{min-width:44px;justify-content:center}
+  #cutN{display:none}
+  #cutBtn::after{content:attr(data-left)}
+}
+@media (max-width:375px){
+  #helpBtn{padding-inline:6px}
+  #saved,#count{font-size:13px}
+  .tools{gap:5px}
+}
+@media (max-width:355px){
+  :is(html:lang(ja),html:lang(en)) .brand h1{white-space:normal;text-wrap:balance;line-height:1.15}
+}
+@media (max-width:319px){ .brand h1{display:none} }
 #titleDlg .card,#pauseDlg .card{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain}
-body.inBin #levelLabel{position:static;transform:none;margin-inline:auto}
-@media(max-width:750px){body.inBin .brand{display:none}body.inBin header{padding-inline:8px;gap:6px}
-  body.inBin #levelLabel{font-size:clamp(12px,3.6vw,15px);white-space:normal;line-height:1.15;text-align:center;padding:4px 7px}}
-@media(max-width:365px){body.inBin nav{gap:4px}body.inBin nav button{width:33px}body.inBin #levelLabel{padding:4px 3px}}
 @media(max-height:500px){#skipKiln{right:10px;bottom:9px}}
 </style>
 </head>
@@ -198,7 +214,19 @@ body.inBin #levelLabel{position:static;transform:none;margin-inline:auto}
 <main>
 <header>
   <div class="brand">
-    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><path d="M10 12h26v13h18v29H10z" fill="#ff7a5c" stroke="#b5432c" stroke-width="3.4" stroke-linejoin="round"/><path d="M10 12h26v13h18" fill="none" stroke="#ffb59e" stroke-width="2.4" transform="translate(3 3) scale(.92)"/><circle cx="24" cy="38" r="5.4" fill="#fff"/><circle cx="39" cy="38" r="5.4" fill="#fff"/><circle cx="24.6" cy="39.2" r="2.8" fill="#2a211b"/><circle cx="39.6" cy="39.2" r="2.8" fill="#2a211b"/><path d="M26 46q6 5 12 0" stroke="#2a211b" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>
+    <svg class="logo block-logo" viewBox="0 0 64 64" aria-hidden="true"><path d="M10 12h26v13h18v29H10z" fill="#ff7a5c" stroke="#b5432c" stroke-width="3.4" stroke-linejoin="round"/><path d="M10 12h26v13h18" fill="none" stroke="#ffb59e" stroke-width="2.4" transform="translate(3 3) scale(.92)"/><circle cx="24" cy="38" r="5.4" fill="#fff"/><circle cx="39" cy="38" r="5.4" fill="#fff"/><circle cx="24.6" cy="39.2" r="2.8" fill="#2a211b"/><circle cx="39.6" cy="39.2" r="2.8" fill="#2a211b"/><path d="M26 46q6 5 12 0" stroke="#2a211b" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>
+    <svg class="logo bin-logo" viewBox="0 0 64 64" role="img" data-i18n-aria-label="bin.name">
+      <defs>
+        <linearGradient id="binSteel"><stop stop-color="#87929b"/><stop offset=".27" stop-color="#e6edf0"/><stop offset=".58" stop-color="#aab6bc"/><stop offset="1" stop-color="#737e89"/></linearGradient>
+      </defs>
+      <g stroke="#524a43" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round">
+        <path fill="url(#binSteel)" d="M13 20h38l-3 32q-.4 5-16 5T16 52z"/>
+        <path fill="none" stroke="#6a7178" d="m22 29 1.5 19M32 30v20m10-21-1.5 19"/>
+        <path fill="#afb9bf" d="M24 15v-5q0-3 8-3t8 3v5Z"/>
+        <path fill="url(#binSteel)" d="M9 18c1-8 45-8 46 0v4q-23 4-46 0Z"/>
+        <path fill="none" stroke="#f8fbff" stroke-width="2.5" d="M15 18q7-2.6 16-2"/>
+      </g>
+    </svg>
     <h1 data-i18n="game.title">블록 퍼즐</h1>
   </div>
   <div id="levelLabel">레벨 1</div>
@@ -226,7 +254,7 @@ body.inBin #levelLabel{position:static;transform:none;margin-inline:auto}
     <button id="cutBtn" aria-pressed="false" data-i18n-aria-label="cut" aria-label="가위로 자르기" data-i18n-title="cut" title="가위로 자르기" hidden><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M8.3 7.9 20 18.2M8.3 16.1 20 5.8"/></svg><b id="cutN"></b></button>
     <button id="helpBtn" aria-pressed="false" data-i18n="hint">힌트</button>
     <span id="count"></span>
-    <span id="saved" hidden><small id="savedLbl"></small><b id="savedNum"></b></span>
+    <span id="saved" hidden data-i18n-title="rescue.saved"><span id="savedLbl" data-i18n="rescue.saved"></span><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6.4" height="6.4" rx="1"/><rect x="1" y="8.6" width="6.4" height="6.4" rx="1"/><rect x="8.6" y="8.6" width="6.4" height="6.4" rx="1"/></svg> <span id="savedNum"></span> <small id="savedGoal"></small></span>
   </div>
 </footer>
 </main>
@@ -296,7 +324,7 @@ body.inBin #levelLabel{position:static;transform:none;margin-inline:auto}
 </div></div>
 <button id="reload" data-i18n="reload">화면을 다시 불러오기</button>
 <script src="game-i18n.js?v=2"></script>
-<script src="messages.js?v=15"></script>
+<script src="messages.js?v=16"></script>
 <script>
 const gameText = createGameI18n({
   messages: blockPuzzleMessages,
@@ -3424,6 +3452,7 @@ function cutUI() {
   const b = $('#cutBtn'); if (!b) return;
   b.hidden = !G.cutsTotal;
   const count = G.cutsLeft;
+  b.dataset.left = count;
   gameText.bind($('#cutN'), 'cutsLeft', { count });
   gameText.bind(b, 'cutLabel', { count }, 'aria-label');
   const on = !!G.cut;
@@ -7286,7 +7315,12 @@ function say(key, flash = false, duration = 2.0, values) {
 }
 function updateCount() {
   const R = G.rescue, sv = $('#saved'), ct = $('#count');
-  if (R && R.K) { ct.hidden = true; sv.hidden = false; gameText.bind($('#savedLbl'), 'rescue.saved'); $('#savedNum').textContent = rescueDistinct() + ' / ' + R.K; return; }
+  if (R && R.K) {
+    ct.hidden = true; sv.hidden = false;
+    $('#savedNum').textContent = rescueDistinct();
+    $('#savedGoal').textContent = '/ ' + R.K;
+    return;
+  }
   sv.hidden = true; ct.hidden = false;
   ct.innerHTML = '▦ ' + filled() + ' <small>/ ' + cellCount() + '</small>';
 }
@@ -7517,7 +7551,7 @@ const BIN_UNLOCK_LEVEL = 20;
 async function loadBinStage() {
   await new Promise((resolve,reject) => {
     const script = document.createElement('script');
-    script.src = 'bin.js?v=18';
+    script.src = 'bin.js?v=19';
     script.onload = resolve; script.onerror = reject;
     document.head.appendChild(script);
   });

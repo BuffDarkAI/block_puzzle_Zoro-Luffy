@@ -807,6 +807,63 @@ function ageSurface(p,variant,age) {
   }
   mat.opacity=clamp(age*1.65);
 }
+// A fixed mould mesh would stay behind when the body tears. Bake just the
+// outer dirt into the wood while its canvas is still on the CPU. The cut
+// reuses the original UVs on both halves and separate materials inside.
+function wearBinBlock(p) {
+  const seed=hash32(p.texSeed ^ 0xb1a7), r=rngFrom(seed), field=dampNoise();
+  const dx=seed&255, dy=(seed>>>8)&255, f=p.face, age=.03+r()*.08;
+  const S=24, W=S*p.w, H=S*p.h, layer=makeCanvas(W,H), ctx=layer.getContext('2d');
+  const im=ctx.createImageData(W,H), out=im.data;
+  const cells=new Set(p.cells.map(([x,y])=>x+16*y));
+  for (const [cx,cy] of p.cells) {
+    const k=cx+16*cy, left=!cells.has(k-1), right=!cells.has(k+1), top=!cells.has(k-16), bottom=!cells.has(k+16);
+    for (let j=0; j<S; j++) for (let i=0; i<S; i++) {
+      const u=(i+.5)/S, v=(j+.5)/S, x=(cx+u)*40|0, y=(cy+v)*40|0;
+      const edge=Math.min(left?u:1,right?1-u:1,top?v:1,bottom?1-v:1);
+      const rim=1-smooth(edge/.47);
+      const stain=field[((dy+y)&255)*256+((dx+x)&255)];
+      const grit=field[((dy+4*y)&255)*256+((dx+4*x)&255)];
+      const dark=smooth((stain+.39*grit+.22*rim+age-.12)/.38);
+      const a=(cx+u-p.w/2-f.cx)/f.w, b=(cy+v-p.h/2-f.cz)*1.3/f.w;
+      const mask=p.hasFace ? .2+.8*smooth((a*a+b*b-.05)/.23) : 1;
+      const n=4*((cy*S+j)*W+cx*S+i);
+      out[n]=103-53*dark+32*grit; out[n+1]=71-32*dark+32*grit; out[n+2]=36-12*dark;
+      out[n+3]=255*(.37*rim+.87*dark)*mask;
+    }
+  }
+  ctx.putImageData(im,0,0);
+  ctx.scale(S,S);
+  // Flecks of grit and a few worn-through scratches, clear of the expression.
+  for (const [x, z] of p.cells) {
+    for (let i = 0; i < 11; i++) {
+      const u = x + r(), v = z + r();
+      if (p.hasFace && Math.hypot(u - p.w/2 - f.cx, (v - p.h/2 - f.cz) * 1.3) < f.w * .54) continue;
+      ctx.fillStyle = r() < .18 ? '#ffe3ae' : '#432c1a';
+      ctx.globalAlpha = .35 + .55 * r();
+      const a = .015 + .038 * r() ** 2;
+      ctx.beginPath(); ctx.ellipse(u, v, a, a * .74, r() * Math.PI, 0, TAU); ctx.fill();
+    }
+    if (r() < .52) {
+      const u = x + .1 + r() * .45, v = z + (r() < .5 ? .15 : .85);
+      const length = .15 + r() * .28, slope = (r() - .5) * .14;
+      ctx.globalAlpha = .75;
+      ctx.lineWidth = .021;
+      for (const dy of [0, .026]) {
+        ctx.strokeStyle = dy ? '#51351f' : '#ffe5b8';
+        ctx.beginPath(); ctx.moveTo(u, v + dy); ctx.lineTo(u + length, v + slope + dy); ctx.stroke();
+      }
+    }
+  }
+  // An old fragment samples only its rectangle of the intact source texture.
+  const tex = p.m.topTex, cv = tex.image, c = cv.getContext('2d');
+  const sx = cv.width / (p.cut?.srcW || p.w), sy = cv.height / (p.cut?.srcH || p.h);
+  c.save();
+  c.fillStyle = 'rgba(95,75,51,.105)'; c.fillRect(0, 0, cv.width, cv.height);
+  c.globalAlpha = .45 + .17 * r();
+  c.drawImage(layer, (p.x0 || 0) * sx, (p.y0 || 0) * sy, p.w * sx, p.h * sy);
+  c.restore();
+}
 function stageRot(p, rot, variant) { // rotting colours and mould, as in the bin
   const m = p.m, mud = new THREE.Color('#8a7a55'), mud2 = new THREE.Color('#5a4c33');
   m.capMat.color.setRGB(1, 1, 1).lerp(mud, rot * 0.62); m.sideMat.color.copy(m.col).multiplyScalar(0.8).lerp(mud2, rot * 0.7);
@@ -2162,7 +2219,7 @@ function makeRescuePieces(R, walkIn) {
     const rec = bodyRecord(b, R.T, i), p = rec.axis ? stagePart(rec) : stageWhole(rec);
     p.canCut = !rec.axis && b.canCut !== false; p.block = p.id; p.body = i;
     p.state = 'rack'; p.mood = p.isPart && p.hasFace ? 'hurt' : 'gloom'; p.sc = 0.5;
-    stageRot(p, rand(0.0, 0.035), i + R.T); dullEyes(p, true);
+    wearBinBlock(p); dullEyes(p, true);
     return p;
   });
   G.rackOrder = G.pieces.slice(); R.bodyOf = new Map(G.pieces.map(p => [p.block, p.body])); // a cut keeps the block, so its pieces still know whose they are
@@ -2200,7 +2257,8 @@ function setupRescueStage(R) {
   fitBinStageSet(); seatCast();
   if (!R.titled) socScatterDiscards();
   fillBinStageHeap(R); socPopulate(R.T);
-  for (const id of ['levelLabel', 'pauseSub', 'redoSub']) gameText.bind(document.getElementById(id), 'binLevel', { level: R.T });
+  gameText.bind($('#levelLabel'), 'level', { level: R.T });
+  for (const id of ['pauseSub', 'redoSub']) gameText.bind(document.getElementById(id), 'binLevel', { level: R.T });
   updateCount(); controls();
 }
 function rescueDistinct() { const s = new Set(); for (const p of G.pieces) if (p.pos && p.state !== 'gone') s.add(p.block); return s.size; }
