@@ -62,7 +62,7 @@ const blockPuzzleMessages = {
     "rescue.broken": "망가진 칸에는 놓을 수 없습니다",
     "bin.enter": "쓰레기통 안으로",
     "bin.up": "위로 올라가기",
-    "bin.follow": "전체 연출 보기"
+    "bin.skip": "건너뛰기"
   },
   "ja": {
     "game.title": "ブロックパズル",
@@ -126,7 +126,7 @@ const blockPuzzleMessages = {
     "rescue.broken": "壊れたマスには置けません",
     "bin.enter": "ごみ箱の中へ",
     "bin.up": "上に戻る",
-    "bin.follow": "フルで見る"
+    "bin.skip": "スキップ"
   },
   "en": {
     "game.title": "Block Puzzle",
@@ -190,7 +190,7 @@ const blockPuzzleMessages = {
     "rescue.broken": "Nothing goes on a broken square",
     "bin.enter": "Into the bin",
     "bin.up": "Go back up",
-    "bin.follow": "Watch full cutscene"
+    "bin.skip": "Skip"
   },
   "zh-Hans": {
     "game.title": "方块拼图",
@@ -254,7 +254,7 @@ const blockPuzzleMessages = {
     "rescue.broken": "坏掉的格子放不了",
     "bin.enter": "进入垃圾桶",
     "bin.up": "回到上面",
-    "bin.follow": "观看完整动画"
+    "bin.skip": "跳过"
   },
   "zh-Hant": {
     "game.title": "方塊拼圖",
@@ -318,6 +318,6 @@ const blockPuzzleMessages = {
     "rescue.broken": "壞掉的格子放不了",
     "bin.enter": "進入垃圾桶",
     "bin.up": "回到上面",
-    "bin.follow": "觀看完整動畫"
+    "bin.skip": "略過"
   }
 };

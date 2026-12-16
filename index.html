@@ -84,6 +84,7 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:10px;
 #binAsk::after{content:"";position:absolute;left:var(--tip,50%);bottom:-9px;width:13px;height:13px;margin-left:-7px;
   background:#ffbf22;border-right:2px solid #713417;border-bottom:2px solid #713417;box-shadow:3px 3px 0 #973c13;transform:rotate(45deg)}
 #binAsk svg{height:1.48em;width:1.48em;flex:none}
+#binAsk:not(.on){display:none}
 #binAsk.on{pointer-events:auto;visibility:visible}
 #binAsk:focus-visible{outline:3px solid #006679;outline-offset:5px}
 #binAsk:active,#binAsk.pressed{transform:translate(-50%,calc(-100% + 3px));box-shadow:inset 0 0 0 2px #fff7be,0 1px 0 #973c13}
@@ -93,25 +94,16 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:10px;
   #binAsk.intro{animation:binPop .36s ease-out}
   #binAsk.intro svg{animation:binPoint .58s ease-in-out 3}
 }
-#followBtn{position:absolute;right:max(15px,env(safe-area-inset-right));bottom:16px;z-index:4;
-  font:inherit;font-size:clamp(15px,2.4vw,18px);font-weight:900;line-height:1.25;letter-spacing:-.025em;
-  padding:12px 20px 15px 16px;min-height:53px;max-width:88%;border-radius:17px;
-  opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s;pointer-events:none;
-  color:#482006;
-  background:linear-gradient(180deg,#fff5ad 0%,#ffda37 48%,#ffb211 100%);border:2px solid #fff9d9;
-  box-shadow:0 0 0 2px #76291a,0 5px 0 1px #a33d14,0 8px 15px #39130666}
-#followBtn::before{content:"";display:inline-block;vertical-align:-.16em;margin-right:.5em;
-  height:1.14em;width:1.14em;background:#b53512;clip-path:polygon(8% 0,100% 50%,8% 100%)}
-#followBtn::after{content:"";position:absolute;left:12px;right:12px;bottom:5px;height:4px;border-radius:3px;
-  background:#a52f0b;transform-origin:0 50%;transform:scaleX(var(--left,1))}
-#followBtn.on{opacity:1;transform:none;pointer-events:auto}
-#followBtn.on:active{transform:translateY(2px)}
-#followBtn[hidden]{display:none}
-@keyframes filmLight {0%,100%{box-shadow:0 0 0 2px #76291a,0 5px 0 1px #a33d14,0 8px 15px #39130666}
-  52%{box-shadow:0 0 0 2px #802a09,0 5px 0 1px #b3410d,0 0 0 7px #ffdf4f88,0 0 26px 9px #ffb528ad}}
-@media(prefers-reduced-motion:no-preference){
-  #followBtn.on{animation:filmLight 1.12s ease-in-out infinite}
-}
+#skipKiln{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:14px;z-index:4;
+  font:inherit;font-size:clamp(14px,2.1vw,16px);font-weight:700;line-height:1.3;
+  display:inline-flex;align-items:center;gap:9px;min-height:44px;max-width:84%;padding:10px 15px;
+  border:1px solid #fff9ecaa;border-radius:14px;background:#2b211bca;color:#fffaf2;
+  box-shadow:0 2px 5px #321b152b;touch-action:manipulation}
+#skipKiln::after{content:"";width:14px;height:12px;background:currentColor;
+  clip-path:polygon(0 0,74% 50%,74% 0,100% 0,100% 100%,74% 100%,74% 50%,0 100%)}
+#skipKiln:active{transform:translateY(1px)}
+#skipKiln:focus-visible{outline:3px solid #ffcf5c;outline-offset:3px}
+#skipKiln[hidden]{display:none}
 body.cinema footer>*{visibility:hidden}
 @media(max-width:680px){
   body.inBin .brand h1{display:none}
@@ -199,7 +191,7 @@ body.inBin #levelLabel{position:static;transform:none;margin-inline:auto}
 @media(max-width:750px){body.inBin .brand{display:none}body.inBin header{padding-inline:8px;gap:6px}
   body.inBin #levelLabel{font-size:clamp(12px,3.6vw,15px);white-space:normal;line-height:1.15;text-align:center;padding:4px 7px}}
 @media(max-width:365px){body.inBin nav{gap:4px}body.inBin nav button{width:33px}body.inBin #levelLabel{padding:4px 3px}}
-@media(max-height:500px){#followBtn{right:10px;bottom:10px;min-height:45px;padding:8px 13px 12px;font-size:14px}}
+@media(max-height:500px){#skipKiln{right:10px;bottom:9px}}
 </style>
 </head>
 <body>
@@ -217,7 +209,7 @@ body.inBin #levelLabel{position:static;transform:none;margin-inline:auto}
     <button id="pauseBtn" data-i18n-aria-label="pause" aria-label="일시정지" data-i18n-title="pause" title="일시정지"><svg viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" stroke-width="3.2"/></svg></button>
   </nav>
 </header>
-<section id="stage"><canvas id="scene" tabindex="-1"></canvas><div id="fade"></div><button id="followBtn" type="button" hidden data-i18n="bin.follow">타일 따라가기</button>
+<section id="stage"><canvas id="scene" tabindex="-1"></canvas><div id="fade"></div><button id="skipKiln" type="button" hidden data-i18n="bin.skip">건너뛰기</button>
 <a id="arcadeFace" href="https://aaffffffffff123-lang.github.io/arcade/" target="_top" data-i18n-aria-label="arcade" aria-label="혐규오락실">
   <svg viewBox="0 0 48 48" aria-hidden="true">
     <path d="M24.00 2.84 C27.19 2.93 30.48 3.49 33.44 4.70 C36.39 5.91 39.79 7.65 41.72 10.08 C43.64 12.51 44.41 16.18 44.97 19.28 C45.53 22.39 45.73 25.72 45.08 28.74 C44.42 31.76 43.07 35.11 41.06 37.40 C39.05 39.69 35.87 41.15 33.03 42.47 C30.19 43.79 27.09 45.14 24.00 45.31 C20.91 45.47 17.40 44.72 14.49 43.46 C11.58 42.19 8.30 40.21 6.54 37.72 C4.78 35.22 4.45 31.57 3.93 28.51 C3.41 25.45 2.76 22.23 3.42 19.37 C4.08 16.52 6.10 13.90 7.91 11.36 C9.72 8.82 11.61 5.56 14.29 4.14 C16.97 2.72 20.81 2.75 24.00 2.84 Z" fill="#221D1F"/>
@@ -303,7 +295,7 @@ body.inBin #levelLabel{position:static;transform:none;margin-inline:auto}
 </div></div>
 <button id="reload" data-i18n="reload">화면을 다시 불러오기</button>
 <script src="game-i18n.js?v=2"></script>
-<script src="messages.js?v=12"></script>
+<script src="messages.js?v=13"></script>
 <script>
 const gameText = createGameI18n({
   messages: blockPuzzleMessages,
@@ -6195,6 +6187,26 @@ const SND = (() => {
     graph(); return true;
   }
   function unlock() { if (!init()) return; if (ctx.state === 'suspended' && !document.hidden && !G.paused) ctx.resume().catch(() => { }); PIANO.load(); SCREAM.load(); }
+  // Only the flight and the furnace are skippable. Gate their direct and
+  // reverb sends together, including any voices already scheduled to start later.
+  let kilnMix = null, routingKiln = false;
+  function kilnSounds(play) {
+    if (!ready()) return;
+    if (!kilnMix) {
+      const dry = ctx.createGain(), wet = ctx.createGain();
+      dry.connect(bus); wet.connect(verbIn); kilnMix = { dry, wet };
+    }
+    routingKiln = true;
+    try { play(); } finally { routingKiln = false; }
+  }
+  function endKilnSounds() {
+    if (!kilnMix) return;
+    const mix = kilnMix; kilnMix = null;
+    for (const g of [mix.dry, mix.wet]) {
+      g.gain.setTargetAtTime(0, ctx.currentTime, 0.008);
+      setTimeout(() => g.disconnect(), 90);
+    }
+  }
   const now = () => ctx.currentTime;
   function out(node, pan = 0, wet = 0.15, focus = false) {
     let n = node;
@@ -6205,7 +6217,8 @@ const SND = (() => {
       n.connect(eq); n = eq;
     }
     if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); n.connect(p); n = p; }
-    n.connect(bus); if (wet > 0) { const s = ctx.createGain(); s.gain.value = wet; n.connect(s); s.connect(verbIn); }
+    n.connect(routingKiln ? kilnMix.dry : bus);
+    if (wet > 0) { const s = ctx.createGain(); s.gain.value = wet; n.connect(s); s.connect(routingKiln ? kilnMix.wet : verbIn); }
   }
   let VOL = 1;
   function env(g, t0, a, peak, d, curve = 'exp') {
@@ -6727,6 +6740,15 @@ const SND = (() => {
     },
     glint() { if (!ready()) return; const t = now(); for (const [f, d, a] of [[2093, 0, 0.04], [3136, 0.06, 0.028], [4186, 0.12, 0.016], [2637, 0.2, 0.02]]) tone('sine', f, f, t + d, 0.002, 1.1, a, { wet: 0.55 }); },
     rise() { if (!ready()) return; const t = now(); noise(t, 0.7, 1.7, 0.13, 'bandpass', 240, 2100, 1.1, { wet: 0.45 }); tone('sine', 98, 196, t, 0.6, 1.7, 0.07, { wet: 0.5, glide: 2.1 }); tone('triangle', 392, 523.25, t + 0.3, 0.5, 1.6, 0.025, { wet: 0.6, glide: 1.8 }); },
+    kilnSounds, endKilnSounds,
+    kilnReady() {
+      if (!ready()) return;
+      const t = now();
+      for (const [f, at] of [[1046.5, 0], [1568, 0.095]]) {
+        tone('sine', f, f, t + at, 0.004, 0.24, 0.083, {wet:0.06});
+        tone('sine', f * 2, f * 2, t + at, 0.002, 0.08, 0.012, {wet:0.04});
+      }
+    },
     kiln(sec = 2) { // the door takes it: a whump, then the fire roars and crackles
       if (!ready()) return; const t = now();
       tone('sine', 74, 38, t, 0.008, 0.6, 0.55, { wet: 0.25 }); noise(t, 0.015, 0.45, 0.32, 'lowpass', 1000, 180, 0.9, { wet: 0.25 });
@@ -7055,8 +7077,8 @@ function closeModals() { $('#pauseDlg').classList.remove('open'); $('#redoDlg').
 function resumeGame() { if (!G.paused) return; G.paused = false; closeModals(); SND.unlock(); last = performance.now(); }
 $('#pauseBtn').addEventListener('click', () => { SND.unlock(); SND.ui(); pauseGame(); });
 $('#upBtn').addEventListener('click', () => { if (G.rescue) { SND.ui(); exitBin(); } });
-$('#followBtn').addEventListener('pointerdown', e => e.stopPropagation());
-$('#followBtn').addEventListener('click', e => { e.stopPropagation(); if(G.rescue) followTile(); });
+$('#skipKiln').addEventListener('pointerdown', e => e.stopPropagation());
+$('#skipKiln').addEventListener('click', e => { e.stopPropagation(); if(G.rescue) skipKiln(); });
 $('#resumeBtn').addEventListener('click', () => { resumeGame(); SND.ui(); });
 function restartLevel() {
   if (G.rescue) { closeModals(); G.paused = false; last = performance.now(); SND.unlock(); restartRescue(); return; }
@@ -7234,7 +7256,7 @@ async function loadBinPreview() {
   if (hash !== '044de0cf8a0a10ab02b62976008e00b126efd69b7d6868283eff4dc5a33f166c') return null;
   await new Promise((resolve,reject) => {
     const script = document.createElement('script');
-    script.src = 'bin.js?v=11';
+    script.src = 'bin.js?v=12';
     script.onload = resolve; script.onerror = reject;
     document.head.appendChild(script);
   });
@@ -7254,7 +7276,7 @@ async function loadBinPreview() {
 $('#startBtn').disabled = true;
 const binStage = await loadBinPreview().catch(err => { console.warn('Bin preview unavailable', err); return null; });
 const { BINW, BSTAGE, TILES, binStageCircle, binTapped, binWorldTick, defectBump, exitBin, fillBinStageHeap,
-    fitBinStageSet, followTile, hideBinAsk, loadTiles, moldKnock, refreshWaitingArea, rescueDistinct, rescueFull,
+    fitBinStageSet, skipKiln, hideBinAsk, loadTiles, moldKnock, refreshWaitingArea, rescueDistinct, rescueFull,
     rescueHint, rescueWarn, restartRescue, showBinAsk, socPopulate, socUpdate, updateBinStageAmbience, updateKiln,
     updateMoldRattle, updateRescue } = binStage || {};
 new ResizeObserver(() => resize()).observe(stageEl);
