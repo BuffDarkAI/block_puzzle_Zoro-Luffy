@@ -1952,6 +1952,7 @@ const PUD_TEX = canvasTex(128, 128, (c) => { // a flat glossy pool: even colour,
 });
 function juiceColor(ci) { return fleshColors(ci).juice; }
 function juiceSurf(x, z) { // where a drop comes to rest: the play area, the wooden frame around it, or the floor
+  if (G.rescue?.phase === 'rise') return 0; // the bin tray has left the floor
   const m = Math.max(Math.abs(x), Math.abs(z));
   if (m <= INSET / 2 + 0.05) return BOARD.surf;
   if (m <= BOARD.S / 2 + 0.03) return RAIL_TOP;
@@ -6070,7 +6071,9 @@ function updateDangles(dt) {
   for (let i = DANG.length - 1; i >= 0; i--) {
     const d = DANG[i], S = d.S, h = d.h;
     const owner = h.q || d.p0; if (!owner || !owner.m) { disposeDangle(d); DANG.splice(i, 1); continue; }
-    if (!owner.m.root.visible) { d.mesh.visible = false; continue; }
+    // Pieces left in the bin can still have visible roots under the hidden set.
+    // Their strands live in the scene and must not drip during the outside shot.
+    if (!owner.m.root.visible || (G.rescue && !BSTAGE.set.visible)) { d.mesh.visible = false; continue; }
     const e = S.dir > 0 ? S.st.front - d.u : d.u - S.st.front;
     if (!d.pts && (S.done || h.q || e > 0.06)) { // the cut has reached it: it comes out of the face
       const a = dangleAnchor(d, _dA); if (!a) continue; const sc = (owner.sc || 1);
@@ -7250,7 +7253,7 @@ async function loadBinPreview() {
   if (hash !== '044de0cf8a0a10ab02b62976008e00b126efd69b7d6868283eff4dc5a33f166c') return null;
   await new Promise((resolve,reject) => {
     const script = document.createElement('script');
-    script.src = 'bin.js?v=8';
+    script.src = 'bin.js?v=9';
     script.onload = resolve; script.onerror = reject;
     document.head.appendChild(script);
   });

@@ -2052,7 +2052,9 @@ function startRise(R) {
   R.walked = false;
   const Z = R.glz; for (const f of Z.faces) if(f.submerge) f.submerge(); glazeFreezeOut(Z);
   const grp = new THREE.Group(); scene.add(grp); R.tile = grp;
-  for (const q of PUD) if (Math.abs(q.mesh.position.x) < INSET / 2 + 0.4 && Math.abs(q.mesh.position.z) < INSET / 2 + 0.4 && q.mesh.position.y > 0.1) grp.attach(q.mesh); // what was spilt on it goes up with it
+  // The tray lifts away from the spills. Keep each mark in the scene at
+  // its original X/Z and lower board and rail splashes to the exposed floor.
+  for (const q of PUD) if (q.mesh.position.y > 0.01) q.mesh.position.y = 0.006;
   grp.attach(BOARD.group); if (Z.mesh) grp.attach(Z.mesh);
   for (const p of G.pieces) if (p.pos && p.m) { grp.attach(p.m.root); freezeTowerPiece(p); p.m.root.visible = false; p.state = 'towerDone'; }
   R.rise0 = engine.camCur.target.clone(); R.risePos = engine.camCur.pos.clone(); R.riseFov = engine.camCur.fov;
@@ -2097,6 +2099,8 @@ function afterRise(R) {
   showFollow(false);
   TILES.list.push(R.rec); saveTiles(); R.tileIndex = Math.min(TILES.list.length - 1, tileSlots().length - 1);
   disposeRising(R);
+  // The bin is now faded out. No stains or falling drops belong outside.
+  clearSpills(); engine.clearSceneParticles();
   leaveForEdge(R, R.full); // every time, out to the edge; asked for (or the very first), the whole way round by the kiln
   R.phase = R.full ? 'fly' : 'lay'; R.t = 0;
 }
