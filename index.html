@@ -3331,6 +3331,7 @@ function startDrop(p) {
   const { pose, pts, y } = binLanding(p, k, choosePose(p, k));
   p.state = 'drop'; p.pos = null; setMood(p, 'fall'); p.look = null;
   G.dropping = p; G.selected = null; hideGuide();
+  controls();
   const root = p.m.root; root.updateMatrixWorld(true);
   const fromQ = root.getWorldQuaternion(new THREE.Quaternion());
   BIN.root.updateMatrixWorld(true);
