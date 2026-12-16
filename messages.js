@@ -61,7 +61,6 @@ const blockPuzzleMessages = {
     "rescue.broken": "망가진 칸에는 놓을 수 없습니다",
     "bin.enter": "쓰레기통 안으로",
     "bin.up": "위로 올라가기",
-    "bin.replay": "지난 컷신 다시 보기",
     "bin.follow": "전체 연출 보기"
   },
   "ja": {
@@ -125,7 +124,6 @@ const blockPuzzleMessages = {
     "rescue.broken": "壊れたマスには置けません",
     "bin.enter": "ごみ箱の中へ",
     "bin.up": "上に戻る",
-    "bin.replay": "前のムービーをもう一度見る",
     "bin.follow": "フルで見る"
   },
   "en": {
@@ -189,7 +187,6 @@ const blockPuzzleMessages = {
     "rescue.broken": "Nothing goes on a broken square",
     "bin.enter": "Into the bin",
     "bin.up": "Go back up",
-    "bin.replay": "Replay last cutscene",
     "bin.follow": "Watch full cutscene"
   },
   "zh-Hans": {
@@ -253,7 +250,6 @@ const blockPuzzleMessages = {
     "rescue.broken": "坏掉的格子放不了",
     "bin.enter": "进入垃圾桶",
     "bin.up": "回到上面",
-    "bin.replay": "重看上一段过场动画",
     "bin.follow": "观看完整动画"
   },
   "zh-Hant": {
@@ -317,7 +313,6 @@ const blockPuzzleMessages = {
     "rescue.broken": "壞掉的格子放不了",
     "bin.enter": "進入垃圾桶",
     "bin.up": "回到上面",
-    "bin.replay": "重看上一段過場動畫",
     "bin.follow": "觀看完整動畫"
   }
 };

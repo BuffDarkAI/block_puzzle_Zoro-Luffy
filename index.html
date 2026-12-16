@@ -96,25 +96,21 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:10px;
 #followBtn{position:absolute;right:max(15px,env(safe-area-inset-right));bottom:16px;z-index:4;
   font:inherit;font-size:clamp(15px,2.4vw,18px);font-weight:900;line-height:1.25;letter-spacing:-.025em;
   padding:12px 20px 15px 16px;min-height:53px;max-width:88%;border-radius:17px;
-  opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s;pointer-events:none}
-#followBtn,#pauseDlg #movieBtn,nav #watchBtn{color:#482006;
+  opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s;pointer-events:none;
+  color:#482006;
   background:linear-gradient(180deg,#fff5ad 0%,#ffda37 48%,#ffb211 100%);border:2px solid #fff9d9;
   box-shadow:0 0 0 2px #76291a,0 5px 0 1px #a33d14,0 8px 15px #39130666}
-#followBtn::before,#movieBtn::before{content:"";display:inline-block;vertical-align:-.16em;margin-right:.5em;
+#followBtn::before{content:"";display:inline-block;vertical-align:-.16em;margin-right:.5em;
   height:1.14em;width:1.14em;background:#b53512;clip-path:polygon(8% 0,100% 50%,8% 100%)}
 #followBtn::after{content:"";position:absolute;left:12px;right:12px;bottom:5px;height:4px;border-radius:3px;
   background:#a52f0b;transform-origin:0 50%;transform:scaleX(var(--left,1))}
 #followBtn.on{opacity:1;transform:none;pointer-events:auto}
 #followBtn.on:active{transform:translateY(2px)}
-#followBtn[hidden],#watchBtn[hidden],#movieBtn[hidden]{display:none}
-#pauseDlg #movieBtn{font-weight:900;margin-block:12px 8px;min-height:46px}
-#pauseDlg #movieBtn:disabled,nav #watchBtn:disabled{opacity:.45;box-shadow:none}
-nav #watchBtn{color:#97280b;border-radius:12px;box-shadow:0 0 0 1px #963d11,0 2px 0 1px #b45219}
+#followBtn[hidden]{display:none}
 @keyframes filmLight {0%,100%{box-shadow:0 0 0 2px #76291a,0 5px 0 1px #a33d14,0 8px 15px #39130666}
   52%{box-shadow:0 0 0 2px #802a09,0 5px 0 1px #b3410d,0 0 0 7px #ffdf4f88,0 0 26px 9px #ffb528ad}}
 @media(prefers-reduced-motion:no-preference){
   #followBtn.on{animation:filmLight 1.12s ease-in-out infinite}
-  #pauseDlg.open #movieBtn:not(:disabled){animation:filmLight 1.1s ease-in-out 2}
 }
 body.cinema footer>*{visibility:hidden}
 @media(max-width:680px){
@@ -218,7 +214,6 @@ body.inBin #levelLabel{position:static;transform:none;margin-inline:auto}
     <button id="undoBtn" data-i18n-aria-label="undo" aria-label="마지막 배치 되돌리기" data-i18n-title="undo" title="마지막 배치 되돌리기" disabled><svg viewBox="0 0 24 24"><path d="M9 6 4 11l5 5"/><path d="M4.5 11H14a5.5 5.5 0 0 1 0 11h-3"/></svg></button>
     <button id="redoBtn" data-i18n-aria-label="restart" aria-label="이 판 다시 하기" data-i18n-title="restart" title="이 판 다시 하기" disabled><svg viewBox="0 0 24 24"><path d="M20.5 4.5v5h-5"/><path d="M19.4 14.3A7.8 7.8 0 1 1 17.6 6.2l2.9 3.3"/></svg></button>
     <button id="soundBtn" data-i18n-aria-label="sound" aria-label="소리" data-i18n-title="sound" title="소리"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke-width="1.6"/><path id="waves" d="M15.5 9q2.2 3 0 6M18.5 6.5q4 5.5 0 11"/></svg></button>
-    <button id="watchBtn" hidden data-i18n-aria-label="bin.replay" data-i18n-title="bin.replay" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="4"/><path fill="currentColor" stroke="none" d="M9 6.5 17.5 12 9 17.5Z"/></svg></button>
     <button id="pauseBtn" data-i18n-aria-label="pause" aria-label="일시정지" data-i18n-title="pause" title="일시정지"><svg viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" stroke-width="3.2"/></svg></button>
   </nav>
 </header>
@@ -246,7 +241,6 @@ body.inBin #levelLabel{position:static;transform:none;margin-inline:auto}
 <div class="dialog" id="pauseDlg"><div class="card">
   <p class="sub" id="pauseSub">레벨 1</p><h2 data-i18n="pause">일시정지</h2>
   <button class="primary" id="resumeBtn" data-i18n="resume">계속하기</button>
-  <button class="secondary" id="movieBtn" hidden data-i18n="bin.replay">지난 컷신 다시 보기</button>
   <button class="secondary" id="restartBtn" data-i18n="restart">이 판 다시 하기</button>
   <button class="secondary" id="upBtn" hidden data-i18n="bin.up">위로 올라가기</button>
   <button class="secondary" id="replayBtn" hidden data-i18n="replay">지난 판 다시 하기</button>
@@ -309,7 +303,7 @@ body.inBin #levelLabel{position:static;transform:none;margin-inline:auto}
 </div></div>
 <button id="reload" data-i18n="reload">화면을 다시 불러오기</button>
 <script src="game-i18n.js?v=2"></script>
-<script src="messages.js?v=9"></script>
+<script src="messages.js?v=10"></script>
 <script>
 const gameText = createGameI18n({
   messages: blockPuzzleMessages,
@@ -1875,7 +1869,7 @@ function resize() {
   const w = Math.max(1, stageEl.clientWidth), h = Math.max(1, stageEl.clientHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  if (G.pieces.length && !G.rescue?.replaying && !BINW?.entering) {
+  if (G.pieces.length && !BINW?.entering) {
     computeLayout(false); BIN.root.position.set(BIN.tgt.x, 0, BIN.tgt.z);
     if (G.rescue && BSTAGE.set && BSTAGE.set.visible && G.rescue.phase === 'play') { fitBinStageSet(); fillBinStageHeap(G.rescue); socPopulate(G.rescue.T); }
     for (const p of G.pieces) if ((p.state === 'rack' || p.state === 'pant') && p.m) { p.wp.copy(p.spot); p.sc = G.rackScale; }
@@ -7049,8 +7043,6 @@ function pauseGame() {
   replayButtons();
   $('#restartBtn').disabled = $('#replayBtn').disabled = !!G.restartSweep || G.restartQueued;
   $('#upBtn').hidden = !G.rescue; if(binStage) hideBinAsk();
-  $('#movieBtn').hidden = !G.rescue || !TILES.list.length || G.rescue.phase !== 'play';
-  $('#movieBtn').disabled = !G.rescue || !canReplayFilm();
   if (G.rescue || BINW?.entering || BINW?.exiting) {
     $('#restartBtn').disabled = $('#upBtn').disabled = G.rescue?.phase !== 'play' || G.cut?.mode === 'anim';
     $('#replayBtn').hidden = true;
@@ -7063,17 +7055,6 @@ function closeModals() { $('#pauseDlg').classList.remove('open'); $('#redoDlg').
 function resumeGame() { if (!G.paused) return; G.paused = false; closeModals(); SND.unlock(); last = performance.now(); }
 $('#pauseBtn').addEventListener('click', () => { SND.unlock(); SND.ui(); pauseGame(); });
 $('#upBtn').addEventListener('click', () => { if (G.rescue) { SND.ui(); exitBin(); } });
-const watchBtn=$('#watchBtn');
-watchBtn.addEventListener('click',()=>{ if(G.rescue && !G.paused && canReplayFilm()) { SND.unlock(); replayFilm(); } });
-function filmShortcut() {
-  const visible=!!(G.rescue?.phase==='play' && TILES?.list.length);
-  if (watchBtn.hidden===visible) watchBtn.hidden=!visible;
-  if(visible) {
-    const enabled=!G.paused && canReplayFilm();
-    if(watchBtn.disabled===enabled) watchBtn.disabled=!enabled;
-  }
-}
-$('#movieBtn').addEventListener('click', () => { if (G.rescue) replayFilm(); });
 $('#followBtn').addEventListener('pointerdown', e => e.stopPropagation());
 $('#followBtn').addEventListener('click', e => { e.stopPropagation(); if(G.rescue) followTile(); });
 $('#resumeBtn').addEventListener('click', () => { resumeGame(); SND.ui(); });
@@ -7253,7 +7234,7 @@ async function loadBinPreview() {
   if (hash !== '044de0cf8a0a10ab02b62976008e00b126efd69b7d6868283eff4dc5a33f166c') return null;
   await new Promise((resolve,reject) => {
     const script = document.createElement('script');
-    script.src = 'bin.js?v=9';
+    script.src = 'bin.js?v=10';
     script.onload = resolve; script.onerror = reject;
     document.head.appendChild(script);
   });
@@ -7272,8 +7253,8 @@ async function loadBinPreview() {
 }
 $('#startBtn').disabled = true;
 const binStage = await loadBinPreview().catch(err => { console.warn('Bin preview unavailable', err); return null; });
-const { BINW, BSTAGE, TILES, binStageCircle, binTapped, binWorldTick, canReplayFilm, defectBump, exitBin, fillBinStageHeap,
-    fitBinStageSet, followTile, hideBinAsk, loadTiles, moldKnock, refreshWaitingArea, replayFilm, rescueDistinct, rescueFull,
+const { BINW, BSTAGE, TILES, binStageCircle, binTapped, binWorldTick, defectBump, exitBin, fillBinStageHeap,
+    fitBinStageSet, followTile, hideBinAsk, loadTiles, moldKnock, refreshWaitingArea, rescueDistinct, rescueFull,
     rescueHint, rescueWarn, restartRescue, showBinAsk, socPopulate, socUpdate, updateBinStageAmbience, updateKiln,
     updateMoldRattle, updateRescue } = binStage || {};
 new ResizeObserver(() => resize()).observe(stageEl);
@@ -7300,7 +7281,7 @@ function boot(checkpoint) {
 let last = performance.now(), MANUAL = false;
 function tick(dt) {
   if (G.mode !== 'title') updateGame(dt); else { G.time += dt; updateBin(dt); updateParticles(dt); }
-  if (binStage) { updateKiln(dt); filmShortcut(); }
+  if (binStage) updateKiln(dt);
   updateCam(dt);
   if (sayTimer > 0) { sayTimer -= dt; if (sayTimer <= 0) say(); }
 }
