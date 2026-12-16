@@ -1620,7 +1620,7 @@ function glazeDispose(Z) {
 
 
 /* ---------- 19f. the bin: going in when you tap it, round after round down there, coming back up ---------- */
-const BINW = { stash: null, ask: null, askT: 0, offered: false, exiting: null, seen: !!readRecord('bp.bin.filmSeen') };
+const BINW = { entering: null, stash: null, ask: null, askT: 0, offered: false, exiting: null, seen: !!readRecord('bp.bin.filmSeen') };
 function stageWhole(r) { const p = newPiece({ cells: r.cells, w: r.w, h: r.h, color: r.color, hasFace: r.face !== false, canCut: true, texSeed: r.ts || 1 }); buildModel(p); return p; }
 function stagePart(r) {
   const parts = partsFor(r.cells, r.axis, r.ck), pt = parts[r.idx]; if (!pt) return null;
@@ -1680,7 +1680,7 @@ function setupRescueStage(R) {
   buildMold(R.n, R.defects, R.kinds, R.outside, hash32(R.T * 7 + 5));
   makeRescuePieces(R, true);
   fitBinStageSet(); fillBinStageHeap(R); socPopulate(R.T);
-  for (const id of ['levelLabel', 'pauseSub', 'redoSub']) gameText.bind(document.getElementById(id), 'binStage');
+  for (const id of ['levelLabel', 'pauseSub', 'redoSub']) gameText.bind(document.getElementById(id), 'binLevel', { level: R.T });
   updateCount(); controls();
 }
 function rescueDistinct() { const s = new Set(); for (const p of G.pieces) if (p.pos && p.state !== 'gone') s.add(p.block); return s.size; }
@@ -1764,7 +1764,7 @@ function binWorldTick(dt) {
 
 /* ---- going in ---- */
 function stashTop() { // the level up there waits, exactly as it was left
-  clearPuddles(); hideGuide(); if (G.selected) deselect();
+  clearPuddles(); engine.clearSceneParticles();
   const S = { smears: SMEAR.list, level: G.level, spec: G.spec, N: G.N, cutsTotal: G.cutsTotal, cutsLeft: G.cutsLeft, plan: G.plan, pieces: G.pieces, rackOrder: G.rackOrder, moves: G.moves, discarded: G.discarded, replay: G.replay, nextId: G.nextId };
   for (const p of S.pieces) if (p.m) { p.m.root.visible = false; p.m.shadow.visible = false; if (p.m.ghost) disposeGhost(p); }
   BINW.stash = S; SMEAR.list = []; drawSmears();
@@ -1782,9 +1782,10 @@ function restoreTop() {
 function enterBin() {
   if (!canEnterBin()) { hideBinAsk(); return; }
   hideBinAsk(); SND.unlock();
-  stashTop(); document.body.classList.add('inBin');
+  // Follow the camera down with the actual outside board still alive.
+  hideGuide(); if (G.selected) deselect();
   const T = TILES.list.length + 1;
-  G.rescue = { T, phase: 'approach', t: 0, K: 0, visits: 0 };
+  BINW.entering = { T, phase: 'approach', t: 0, K: 0, visits: 0 };
   G.mode = 'rescue'; G.modeT = 0; document.body.classList.add('cinema');
   G.peekLid = false; G.picture = null; G.clearShown = false;
   const top = binTopW();
@@ -1801,6 +1802,10 @@ function fadeTo(op, color, sec) {
 function binTopW() { const b = BIN.root.position; return V3(b.x, b.y + BIN.H * BIN.scale, b.z); }
 function stageCamHigh() { const c = BSTAGE.c; return { pos: V3(c.x, BSTAGE.H * 0.94, c.z + 0.4), target: c.clone(), fov: 52 }; }
 function enterBinStage(R) {
+  // Switch the pieces, HUD layout and lighting under the dive's opaque fade.
+  stashTop();
+  BINW.entering = null; G.rescue = R;
+  document.body.classList.add('inBin');
   setupRescueStage(R);
   showOutside(false); socScatterDiscards();
   SOC.fallT = rand(9, 15); // the first lot come down soon, so you see it happen
@@ -2107,7 +2112,7 @@ function teardownBin(R) {
   socDisposeAll(); clearBinStageHeap(); GTIMERS.length = 0;
   scene.add(BOARD.group); disposeGroup(BOARD.group); BOARD.cellMat = null; BOARD.rails = null; BOARD.defects = [];
   clearSpills(); // what was spilt down there stays down there
-  for (let i = particles.length - 1; i >= 0; i--) { scene.remove(particles[i].s); particles[i].s.material.dispose(); particles.splice(i, 1); }
+  engine.clearSceneParticles();
 }
 function leaveBin(R) {
   teardownBin(R); G.rescue = null; document.body.classList.remove('inBin');
@@ -2121,7 +2126,7 @@ function leaveBin(R) {
 
 /* ---- per frame, whenever it is not simply being played ---- */
 function updateRescue(dt) {
-  const R = G.rescue; R.t += dt;
+  const R = BINW.entering || G.rescue; R.t += dt;
   const ph = R.phase;
   if (ph === 'approach') {
     if (R.t > 0.25) G.peekLid = true;

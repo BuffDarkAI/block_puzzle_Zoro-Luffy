@@ -86,11 +86,18 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:10px;
 #followBtn::before{content:"";position:absolute;left:12px;right:12px;bottom:5px;height:3px;border-radius:2px;background:#e2bf93;transform-origin:0 50%;transform:scaleX(var(--left,1))}
 #followBtn.on{opacity:1;transform:none;pointer-events:auto}#followBtn.on:active{transform:scale(.96)}#followBtn[hidden]{display:none}
 body.cinema footer>*{visibility:hidden}
+@media(max-width:680px){
+  body.inBin .brand h1{display:none}
+  body.inBin #levelLabel{position:static;transform:none;margin-right:auto;padding-inline:9px;font-size:14px}
+}
+@media(max-width:380px){
+  body.inBin .brand{display:none}
+  body.inBin #levelLabel{font-size:13px;padding-inline:7px}
+}
 #followBtn{background:#302820ee;color:#fffaf1;box-shadow:0 2px 12px #0006;border-color:#fff7e4;min-height:46px}
 #followBtn::before{background:#ffd58c}
 #pauseDlg .card{max-height:94dvh;overflow:auto;overscroll-behavior:contain}
 @media(max-width:480px){
-  body.inBin .brand h1{display:none}
   body.inBin #arcadeFace{bottom:auto;top:4px}
   body.inBin footer{flex-wrap:wrap;justify-content:center;gap:3px 10px}
   body.inBin #hint{flex-basis:100%;min-height:2.7em;justify-content:center;text-align:center}
@@ -267,7 +274,7 @@ html:lang(zh){font-family:system-ui,sans-serif}
 </div></div>
 <button id="reload" data-i18n="reload">화면을 다시 불러오기</button>
 <script src="game-i18n.js?v=2"></script>
-<script src="messages.js?v=7"></script>
+<script src="messages.js?v=8"></script>
 <script>
 const gameText = createGameI18n({
   messages: blockPuzzleMessages,
@@ -1827,7 +1834,7 @@ function resize() {
   const w = Math.max(1, stageEl.clientWidth), h = Math.max(1, stageEl.clientHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  if (G.pieces.length && !G.rescue?.replaying) {
+  if (G.pieces.length && !G.rescue?.replaying && !BINW?.entering) {
     computeLayout(false); BIN.root.position.set(BIN.tgt.x, 0, BIN.tgt.z);
     if (G.rescue && BSTAGE.set && BSTAGE.set.visible && G.rescue.phase === 'play') { fitBinStageSet(); fillBinStageHeap(G.rescue); socPopulate(G.rescue.T); }
     for (const p of G.pieces) if ((p.state === 'rack' || p.state === 'pant') && p.m) { p.wp.copy(p.spot); p.sc = G.rackScale; }
@@ -1870,6 +1877,13 @@ function spawn(kind, pos, vel, life, size, o = {}) {
   const mat = new THREE.SpriteMaterial({ map: SPR[kind], transparent: true, depthWrite: false, opacity: o.op || 1, color: o.color || 0xffffff });
   const s = new THREE.Sprite(mat); s.position.copy(pos); s.scale.setScalar(size); s.renderOrder = 6; scene.add(s);
   particles.push({ s, vel: vel.clone(), life, t: 0, size, g: o.g ?? 6, grow: o.grow ?? 0, spin: o.spin || 0, op: o.op || 1, land: o.land || null, ground: o.land ? surfAt(pos.x, pos.z) : 0, stretch: o.stretch || 0 });
+}
+// Airborne effects use world coordinates and must not land on the other board.
+function clearSceneParticles() {
+  for (const q of particles) { scene.remove(q.s); q.s.material.dispose(); }
+  for (const q of SHARDS) scene.remove(q.s);
+  particles.length = SHARDS.length = FL.drops.length = FL.tears.length = 0;
+  if (FL.im) FL.im.count = FL.tim.count = 0;
 }
 function updateParticles(dt) {
   updateFluid(dt); updateShards(dt); updateDangles(dt);
@@ -5352,6 +5366,7 @@ function updateDangles(dt) {
   for (let i = DANG.length - 1; i >= 0; i--) {
     const d = DANG[i], S = d.S, h = d.h;
     const owner = h.q || d.p0; if (!owner || !owner.m) { disposeDangle(d); DANG.splice(i, 1); continue; }
+    if (!owner.m.root.visible) { d.mesh.visible = false; continue; }
     const e = S.dir > 0 ? S.st.front - d.u : d.u - S.st.front;
     if (!d.pts && (S.done || h.q || e > 0.06)) { // the cut has reached it: it comes out of the face
       const a = dangleAnchor(d, _dA); if (!a) continue; const sc = (owner.sc || 1);
@@ -5403,7 +5418,7 @@ function updateGore(F) {
 function updateGame(dt) {
   G.time += dt; G.modeT += dt;
   if (binStage) binWorldTick(dt);
-  if (G.rescue && G.rescue.phase !== 'play') { updateRescue(dt); return; }
+  if (BINW?.entering || (G.rescue && G.rescue.phase !== 'play')) { updateRescue(dt); return; }
   if (G.restartQueued && G.mode !== 'intro' && !G.cut) beginRestartSweep();
   if (G.mode === 'restart') {
     updateRestartSweep(dt); updateBin(dt); updateParticles(dt);
@@ -6265,8 +6280,8 @@ function pauseGame() {
   $('#upBtn').hidden = !G.rescue; if(binStage) hideBinAsk();
   $('#movieBtn').hidden = !G.rescue || !TILES.list.length || G.rescue.phase !== 'play';
   $('#movieBtn').disabled = !G.rescue || !canReplayFilm();
-  if (G.rescue) {
-    $('#restartBtn').disabled = $('#upBtn').disabled = G.rescue.phase !== 'play' || G.cut?.mode === 'anim';
+  if (G.rescue || BINW?.entering || BINW?.exiting) {
+    $('#restartBtn').disabled = $('#upBtn').disabled = G.rescue?.phase !== 'play' || G.cut?.mode === 'anim';
     $('#replayBtn').hidden = true;
   }
   if (G.hold) { const h = G.hold; endDrag(h.lastX, h.lastY, true); }
@@ -6457,7 +6472,7 @@ async function loadBinPreview() {
   if (hash !== '044de0cf8a0a10ab02b62976008e00b126efd69b7d6868283eff4dc5a33f166c') return null;
   await new Promise((resolve,reject) => {
     const script = document.createElement('script');
-    script.src = 'bin.js?v=3';
+    script.src = 'bin.js?v=4';
     script.onload = resolve; script.onerror = reject;
     document.head.appendChild(script);
   });
@@ -6471,7 +6486,7 @@ async function loadBinPreview() {
     live, makeCanvas, newPiece, normCells, particles, partsFor, pickable, pieceTopTexture, placeShadow, poseArms, poseLegs, rand,
     randomPoly, rayAt, readRecord, recFaceOpts, renderer, resumeGame, rngFrom, roundRectPath, say, scene, screenOf, setCam, setMood,
     sky, slabGeometry, sliceBlock, smooth, smoother, spawn, sun, tornFaces, tornRim, updateBin, updateCount, updateDrips, updateFace,
-    updateParticles, updatePuddles, updateTween
+    clearSceneParticles, updateParticles, updatePuddles, updateTween
   });
 }
 $('#startBtn').disabled = true;
