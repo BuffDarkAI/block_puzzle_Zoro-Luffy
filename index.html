@@ -3322,6 +3322,14 @@ function hideGuide() {
 }
 function updateGuide() {
   const t = G.time;
+  const ribbon = G.cut?.preview, flash = ribbon?.userData.pulse;
+  if (flash) {
+    const u = clamp((t - flash.start) / 0.21, 0, 1);
+    const k = u < 1 ? Math.sin(Math.PI * u) : 0;
+    ribbon.scale[flash.axis] = 1 + 0.30 * k;
+    ribbon.material.color.setRGB(1, 1 + 0.66 * k, 1 + 0.24 * k);
+    if (u === 1) delete ribbon.userData.pulse;
+  }
   if (guideObjs && G.guide) { updateGuideObjs(t); if (!G.guide) return; }
   const sel = G.selected && G.selected.m && G.mode === 'play' ? G.selected : null;
   if (sel && (!selHalo || selHalo.userData.p !== sel)) { dropMesh(selHalo); selHalo = haloMesh(sel, 0xffffff, 0.9); selHalo.userData.p = sel; }
@@ -3336,20 +3344,38 @@ function seamLocalEnds(p, seam) { // full seam across the block, in block-local 
   const z = seam.k - p.h / 2; return [V3(-p.w / 2 - 0.08, 0, z), V3(p.w / 2 + 0.08, 0, z)];
 }
 function seamRibbon(p, seam, guide) {
-  const v = seam.axis === 'v', at = v ? seam.k - p.w / 2 : seam.k - p.h / 2, L = v ? p.h : p.w, W = 0.15, pos = [], uv = [], idx = [];
-  for (const r of seamRuns(p, seam)) {
-    const a = r.u0 - (r.u0 <= -L / 2 + 1e-6 ? 0.08 : 0.03), b = r.u1 + (r.u1 >= L / 2 - 1e-6 ? 0.08 : 0.03), i0 = pos.length / 3; // a little past the block's edge
-    for (const [u, n, tu, tv] of [[a, -W / 2, 0, 0], [b, -W / 2, 1, 0], [b, W / 2, 1, 1], [a, W / 2, 0, 1]]) {
-      if (v) pos.push(at + n, 0, u); else pos.push(u, 0, at + n);
-      uv.push((tu ? b : a) / 0.3, tv);
+  const v = seam.axis === 'v', at = seam.k - (v ? p.w : p.h) / 2, L = v ? p.h : p.w;
+  const pos = [], uv = [], rgba = [], idx = [];
+  // One unbroken dash rhythm. Only the thicker, opaque spans join actual cells.
+  function span(a, b, joined) {
+    if (b <= a) return;
+    const half = joined ? 0.093 : 0.054, i0 = pos.length / 3;
+    for (const [u,n,tv] of [[a,-half,0],[b,-half,0],[b,half,1],[a,half,1]]) {
+      if (v) pos.push(n, 0, u); else pos.push(u, 0, n);
+      uv.push((u + L / 2) * 3 - 0.16, tv);
+      rgba.push(1, 1, 1, joined ? 1 : 0.61);
     }
     if (v) idx.push(i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2); else idx.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  let edge = -L / 2 - 0.05;
+  for (const r of seamRuns(p, seam)) {
+    span(edge, r.u0, false);
+    span(r.u0, r.u1, true);
+    edge = r.u1;
+  }
+  span(edge, L / 2 + 0.05, false);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(rgba, 4));
+  g.setIndex(idx);
   const tex = DASH_TEX.clone(); tex.needsUpdate = true;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: guide ? 0.9 : 1, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: guide ? 0.9 : 1, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
   mat.userData.ownTex = tex;
-  const mesh = new THREE.Mesh(g, mat); mesh.renderOrder = 7; mesh.position.y = TOP + 0.02;
+  const mesh = new THREE.Mesh(g, mat); mesh.renderOrder = 7; mesh.position.set(v ? at : 0, TOP + 0.02, v ? 0 : at);
+  if (!guide && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    mesh.userData.pulse = { start: G.time, axis: v ? 'x' : 'z' };
+  }
   const dm = g.dispose.bind(g); g.dispose = () => { dm(); tex.dispose(); };
   p.m.body.add(mesh); return mesh;
 }
@@ -6431,29 +6457,19 @@ const SND = (() => {
     for (const s2 of [fj, sn, br, rn]) { s2.start(t0, off); s2.stop(stopAt); }
   }
 
-  // A short pulse of air, a delayed closure and a little leakage between
-  // cycles. Prebuild the different throats once. No fixed electronic vibrato.
-  const throats=[];
-  function breathSource(id) {
-    if(throats[id]) return throats[id];
-    const sr=22050,b=ctx.createBuffer(1,Math.floor(sr*3.85),sr), d=b.getChannelData(0);
-    const rng=rngFrom(1177+id*37), base=[254,358,295,316][id];
-    let ph=0,jitter=1,force=1,air=0,open=0.45,drift=0,delta=0;
-    for(let i=0;i<d.length;i++){
-      if(i%470===0)delta=(rng()-0.5)*0.064;
-      drift+=(delta-drift)*0.0028;
-      ph+=base*(1+drift)*jitter/sr;
-      if(ph>=1){
-        ph--;jitter=0.986+0.029*rng();force=0.88+0.19*rng();
-        open=0.415+id*0.016+0.028*rng();
-      }
-      const closing=0.15+id*0.009;
-      const pulse=ph<open?Math.sin(Math.PI*ph/open)*closing/open:
-        ph<open+closing?-Math.sin(Math.PI*(ph-open)/closing):0;
-      air=air*0.57+(rng()-0.5)*0.74;
-      d[i]=pulse*force+air*(ph<open?0.103:0.033);
+  // The bin owns its four calls. Only decode a voice when it opens its mouth.
+  const cheers = [];
+  function cheerClip(id) {
+    if (cheers[id]) return cheers[id];
+    const bytes = atob(binStage.calls[id]);
+    const b = ctx.createBuffer(1, bytes.length, 16000), pcm = b.getChannelData(0);
+    // 8-bit logarithmic amplitude, signed, with exact silence at zero.
+    const amp = Float32Array.from({length:128}, (_,k) => (256 ** (k/127) - 1) / 255);
+    for (let i=0; i<bytes.length; i++) {
+      const v = (bytes.charCodeAt(i) << 24) >> 24;
+      pcm[i] = v < 0 ? -amp[-v] : amp[v];
     }
-    return throats[id]=b;
+    return cheers[id] = b;
   }
   // A rounded air pocket expanding, breaking through and ringing at the rim.
   function glug(t,f,vol,pan,life=0.105){
@@ -6723,52 +6739,32 @@ const SND = (() => {
     pourEnd() { if (!ready()) return; const t = now(); for (let i = 0; i < 4; i++) { const tt = t + i * 0.14 + Math.random() * 0.05, f = 200 + Math.random() * 120; tone('sine', f * 1.5, f, tt, 0.003, 0.09, 0.08 * (1 - i * 0.18), { glide: 0.06, wet: 0.3 }); } },
     gulp(p) { vox(p, { f0: 330, dur: 0.16, vary: 0.1, pitch: [[0, 1.1], [0.16, 0.85]], vowels: [[0, 'eu'], [0.16, 'eu']], env: [[0.02, 0.9], [0.1, 0.5], [0.16, 0]], vib: 0, jit: 30, breath: 0.2, lp: 700, vol: 0.03, wet: 0.2 }); },
     cheerDrown(p,o={}) {
-      if(!ready()||!p)return;
-      const t0=now()+(o.at||0),dur=Math.max(0.37,o.cheer||1.25), tc=t0+dur, pan=panOf(p);
+      if (!ready() || !p || !binStage?.calls) return;
+      const t0=now()+(o.at||0), dur=Math.max(0.37,o.cheer||1.25), pan=panOf(p);
       const id=(o.part??0)%4, s=ctx.createBufferSource(), oral=ctx.createGain();
-      s.buffer=breathSource(id);
-      const v=clamp(Math.pow(voice(p),0.3)*rand(0.93,1.035),0.89,1.15), fs=rand(0.96,1.07);
-      // The first one lets out a laugh, the next scoops up from a breath.
-      // Different entrances, vowel shapes, lengths and changes of direction.
-      const score=[
-        [[0,.75,.02],[.08,1,.85],[.19,1.24,1],[.28,1.08,.81],[.35,.94,.14],[.45,1.21,.9],[.73,1.12,.72],[1,1,.58]],
-        [[0,.71,.01],[.1,.89,.44],[.26,1.14,1],[.49,1.06,.78],[.69,1.18,.89],[.8,1.12,.74],[1,1.03,.62]],
-        [[0,.8,.01],[.05,1.22,.83],[.14,1.28,1],[.28,1.07,.56],[.47,.97,.09],[.58,1.17,.83],[.8,1.22,.76],[1,1.12,.55]],
-        [[0,.69,.01],[.08,.98,.87],[.24,1.25,1],[.46,1.17,.88],[.72,1.28,.81],[.93,1.21,.8],[1,1.16,.72]]
-      ][id];
-      const pk=(o.vol||[0.053,0.05,0.047,0.059][id])*VOL;
-      const vowels=[[355,1050,2460,3550],[388,2380,2990,3830],[430,1320,2590,3620],[469,2130,2980,3740]][id];
-      const peak=[[860,1360,2660,3770],[870,1710,3060,3970],[785,1240,2600,3430],[934,1550,2800,3640]][id];
-      const filters=[];
-      for(let i=0;i<4;i++){
-        const f=ctx.createBiquadFilter();f.type='peaking';f.Q.value=[3.8,4.3,5,5][i];
-        f.gain.value=[11,8,6,3][i];
-        f.frequency.setValueAtTime(vowels[i]*fs,t0);
-        f.frequency.linearRampToValueAtTime(peak[i]*fs,t0+0.094+id*0.016);
-        f.frequency.linearRampToValueAtTime(peak[i]*fs*(i===1?1.09:0.95),tc);
-        (i?filters[i-1]:s).connect(f);filters.push(f);
-      }
-      const lp=ctx.createBiquadFilter();lp.frequency.value=5600;lp.Q.value=0.6;
-      filters[3].connect(lp);lp.connect(oral);out(oral,pan,0.11);
-      s.playbackRate.setValueAtTime(score[0][1]*v,t0);
-      oral.gain.setValueAtTime(0.0001,t0);
-      for(const [at,k,a] of score){
-        s.playbackRate.linearRampToValueAtTime(k*v,t0+dur*at);
-        oral.gain.linearRampToValueAtTime(a*pk,t0+dur*at);
-      }
-      noise(t0,0.028,0.18,0.034,'bandpass',2300,1400,1.8,{pan,wet:0.08});
-      s.start(t0,rand(0,0.11));s.stop(tc+1.45);
+      const v=clamp(Math.pow(voice(p),0.17)*rand(0.942,1.012),0.925,1.083);
+      const pk=(o.vol||[0.125,0.12,0.118,0.141][id])*VOL;
+      s.buffer=cheerClip(id);
+      // Keep the articulated onset. The crossfaded vowel can wait for a late wave.
+      s.loop=true; s.loopStart=1.28; s.loopEnd=s.buffer.duration;
+      s.playbackRate.setValueAtTime(v,t0);
+      const lp=ctx.createBiquadFilter(); lp.frequency.value=6650; lp.Q.value=0.49;
+      // Keep open mouths audible through the first splash. Do not boost the bubbles.
+      const rise = 0.34, ramp = 0.21, lift = 0.32;
+      oral.gain.setValueAtTime(pk,t0);
+      oral.gain.setValueAtTime(pk,t0+rise);
+      oral.gain.linearRampToValueAtTime(pk*(1+lift),t0+rise+ramp);
+      s.connect(lp); lp.connect(oral); out(oral,pan,0.14);
+      s.start(t0); s.stop(t0+dur+1.45);
       let done=false;
       function under(at=now()){
         if(done)return;done=true;
         const t=Math.max(t0+0.28,at),end=t+0.96, lead=o.lead||!o.live;
-        const cancel=(a,x)=>{a.cancelScheduledValues(t);a.setValueAtTime(x,t);};
-        const tail=score[score.length-1];
-        cancel(s.playbackRate,v*tail[1]); cancel(oral.gain,pk*tail[2]);
-        filters.forEach((f,i)=>{
-          cancel(f.frequency,peak[i]*fs);f.frequency.linearRampToValueAtTime([405,875,2360,3190][i]*fs,t+0.24);
-        });
-        lp.frequency.setValueAtTime(5600,t);lp.frequency.exponentialRampToValueAtTime(1600,t+0.12);
+        // Start the dive from the live pitch and level, without restarting the call.
+        s.playbackRate.setValueAtTime(v,t);
+        oral.gain.cancelScheduledValues(t);
+        oral.gain.linearRampToValueAtTime(pk*(1+lift*clamp((t-t0-rise)/ramp,0,1)),t);
+        lp.frequency.setValueAtTime(6650,t);lp.frequency.exponentialRampToValueAtTime(1600,t+0.12);
         lp.frequency.exponentialRampToValueAtTime(480,end);
         const train=lead?[0.04,0.144,0.232,0.36,0.51,0.706]:[0.054,0.17,0.32,0.49];
         train.forEach((d,i)=>{
@@ -6782,7 +6778,7 @@ const SND = (() => {
         noise(t+0.035,0.074,0.69,lead?0.105:0.035,'bandpass',1160,560,1.4,{pan,wet:0.1,curve:'lin'});
         oral.gain.exponentialRampToValueAtTime(0.0001,end);s.stop(end+0.025);
       }
-      if(!o.live)under(tc);
+      if(!o.live)under(t0+dur);
       return under;
     },
     blop(r=0.1,last=0) {
@@ -7189,7 +7185,7 @@ async function loadBinPreview() {
   if (hash !== '044de0cf8a0a10ab02b62976008e00b126efd69b7d6868283eff4dc5a33f166c') return null;
   await new Promise((resolve,reject) => {
     const script = document.createElement('script');
-    script.src = 'bin.js?v=5';
+    script.src = 'bin.js?v=6';
     script.onload = resolve; script.onerror = reject;
     document.head.appendChild(script);
   });
