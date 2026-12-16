@@ -881,7 +881,7 @@ function showOutside(on) {
 /* ---------- 19e3. the society down here ---------- */
 // They were here before anyone you threw away, and they stay: scattered about, each in its own patch of muck, not doing much.
 // Now and then the lid up there opens and more come down; whoever is near goes over to look, like pigeons, then drifts back.
-const SOC = { res: [], fallen: [], fallT: 30, murT: 3, blubT: 6, creakT: 22, glowK: 0, blubs: [], queue: [] };
+const SOC = { spat:null, calmUntil:0, res: [], fallen: [], fallT: 30, murT: 3, blubT: 6, creakT: 22, glowK: 0, blubs: [], queue: [] };
 function socRec(r, T, i, cut) { // a body for one of them
   const d = randomPoly(2 + ((r() * 4) | 0), r), base = { color: (r() * PALETTE.length) | 0, face: true, ts: hash32(T * 131 + i * 7 + 3), cells: d.cells, w: d.w, h: d.h };
   if (r() < cut) { const opts = cutOptions(d.cells, d.w, d.h).filter(o => o.parts.length === 2); if (opts.length) { const o = opts[(r() * opts.length) | 0], fs = tornFaces(faceRect(d), o.parts, d.w, d.h), live = [0, 1].filter(i => fs[i] && fs[i].feats);
@@ -937,16 +937,22 @@ function crossesLane(x,z,r) {
   const lane=BSTAGE.lane;
   return lane && x+r>=lane.x0 && z+r>=lane.z0 && z-r<=lane.z1;
 }
-function clearPath(p, to) {
+function clearPath(p, to, passing=false) {
   if (p.res.leaving) return true;
   const a=p.wp, r=bodyRad(p,p.sc);
   const steps=Math.max(1,Math.ceil(a.distanceTo(to)/0.16));
-  for(let i=1;i<=steps;i++) if(socKeepOut(lerp(a.x,to.x,i/steps),lerp(a.z,to.z,i/steps),r)) return false;
+  const sleeper=passing && SOC.res.find(q=>q.res.onBreak);
+  for(let i=1;i<=steps;i++) {
+    const x=lerp(a.x,to.x,i/steps), z=lerp(a.z,to.z,i/steps);
+    if(socKeepOut(x,z,r) || (passing && nearDiscard(x,z,r))) return false;
+    if(sleeper && Math.hypot(x-sleeper.wp.x,z-sleeper.wp.z)<bodyRad(sleeper,sleeper.sc)+r*.7) return false;
+  }
   return true;
 }
 // Called while the stage is covered, or on a layout change. During play
 // all destinations, steps and collision corrections are checked *before* moving.
 function seatCast() {
+  SOC.spat=null;
   const occupied=[], V=stageView(), r=rngFrom(hash32(783+G.rescue.T));
   for(const list of [SOC.res,SOC.fallen])for(let i=list.length-1;i>=0;i--){
     const p=list[i], rad=bodyRad(p,p.sc), R=p.res;
@@ -986,7 +992,7 @@ function onScreen(V, x, z) {
   for (const [a, b, c, d] of V.rects) if (q.x > a - 0.03 && q.x < b + 0.03 && q.y > c - 0.03 && q.y < d + 0.03) return false;
   return true;
 }
-function bodyRad(rec, sc) { return 0.5 * Math.hypot(rec.w, rec.h) * sc + 0.13; }
+function bodyRad(rec, sc) { return rec.res?.onBreak ? sc*2.2 : 0.5 * Math.hypot(rec.w, rec.h) * sc + 0.13; }
 function socSpot(r, others, opt = {}) { // somewhere free in the ring between the mould and the dead against the wall
   const c = BSTAGE.c, R = BSTAGE.R, minR = opt.minR ?? Math.min(R - 1.9, INSET * 0.62), maxR = opt.maxR ?? R - 1.75, rad = opt.rad || 0.45;
   for (let t = 0; t < (opt.vis ? 300 : 90); t++) {
@@ -1011,6 +1017,78 @@ function socAdd(p, home, kind) {
   if (kind === 'sleep') p.m.body.rotation.set(0, 0, 0);
   SOC.res.push(p); animateResident(p, 0); return p; // in its place before it is ever drawn
 }
+// One unfolded shipping carton, with slits between the flaps and a torn strip of tape.
+function breakCarton() {
+  if (BSTAGE.carton) return BSTAGE.carton;
+  const map = canvasTex(384,256,(c,w,h)=>{
+    const r=rngFrom(372);
+    c.beginPath();
+    c.rect(10,65,364,126);
+    for(const [x,l] of [[10,70],[85,106],[196,68],[269,105]]) {
+      c.rect(x,10+r()*12,l,60); c.rect(x,190,l,48+r()*9);
+    }
+    c.fillStyle='#b2814c'; c.fill();
+    c.clip();
+    c.fillStyle='#d0a068'; c.fillRect(0,65,w,126);
+    for(let x=0;x<w;x+=5){c.fillStyle='rgba(90,46,20,.10)';c.fillRect(x,0,2,h);}
+    for(let j=0;j<1200;j++){c.fillStyle='rgba(76,36,17,.13)';c.fillRect(r()*w,r()*h,1+r()*4,2);}
+    for(const x of [81,192,265]){c.fillStyle='#85542e';c.fillRect(x,65,4,126);}
+    for(const y of [64,189]){c.fillStyle='#8f5e3b';c.fillRect(0,y,w,4);c.fillStyle='#e6bc83';c.fillRect(0,y+4,w,2);}
+    c.fillStyle='rgba(246,192,86,.69)'; c.fillRect(9,24,235,23); c.fillRect(252,210,125,24);
+    c.translate(311,86); c.rotate(-.09);
+    c.fillStyle='#ede3cd';c.fillRect(-12,-9,68,88);
+    c.fillStyle='#46311e';c.fillRect(-5,0,39,6);c.fillRect(-5,12,51,3);
+    for(let x=-5;x<47;x+=5+r()*2)c.fillRect(x,25,1+r()*4,42);
+  });
+  const plane=new THREE.PlaneGeometry(3.95,2.88);
+  plane.rotateX(-Math.PI/2);
+  const pad=BSTAGE.carton=new THREE.Mesh(plane,new THREE.MeshStandardMaterial({map,alphaTest:.45,roughness:1}));
+  pad.position.set(.08,.004,0);pad.rotation.y=-.08;
+  return pad;
+}
+// The visible strip above the mould is very narrow on a phone. Check the
+// actual corners of the carton there, leaving the normal arrival slot free.
+function breakSpot(sc,homes,V) {
+  const rad=sc*2.2, c=BSTAGE.c;
+  let best=null, score=-Infinity;
+  for(let i=-12;i<=12;i++) {
+    const x=c.x+i*.32, z=-INSET/2-.39-rad;
+    if (Math.hypot(x-c.x,z-c.z)>BSTAGE.R-rad || socKeepOut(x,z,rad)) continue;
+    if (homes.some(o=>Math.hypot(x-o.x,z-o.z)<rad+o.r)) continue;
+    const left=V.proj(V3(x-rad,.1,z+.7*rad)), right=V.proj(V3(x+rad,.1,z+.7*rad));
+    if(left.x<-.96 || right.x>.96 || V.proj(V3(x,.1,z-.8*rad)).y>.96) continue;
+    let d=2;
+    for(const p of BSTAGE.heap) {
+      const m=p.m.root;
+      if(m.visible)d=Math.min(d,Math.hypot(x-m.position.x,z-m.position.z)-bodyRad(p,m.scale.x));
+    }
+    for(const m of BSTAGE.mounds) d=Math.min(d,Math.hypot(x-m.position.x,z-m.position.z)-m.scale.z*.75);
+    if(d>score){score=d;best=V3(x,0,z);best.r=rad;}
+  }
+  return best;
+}
+function seatSleeper(r,T,homes,V,want) {
+  const resting=SOC.res.find(p=>p.res.onBreak);
+  if(resting) {
+    const q=V.proj(resting.wp.clone());
+    if(Math.abs(q.x)>.83 || Math.abs(q.y)>.86) {
+      const pos=breakSpot(resting.sc,homes,V);
+      if(pos) { resting.wp.copy(pos);resting.res.home.copy(pos);homes.push(pos); }
+    }
+    return resting;
+  }
+  if(SOC.res.length>=want) return;
+  const sc=clamp(G.rackScale*1.2,.34,.42);
+  const at=breakSpot(sc,homes,V) || socSpot(r,homes,{vis:V,minR:1.2,maxR:BSTAGE.R-.8,rad:sc*2.2,drop:true});
+  if(!at)return;
+  const p=socModel({cells:[[0,0],[1,0],[0,1],[1,1]],w:2,h:2,color:(r()*PALETTE.length)|0,face:true,ts:hash32(T*131+67)});
+  if(!p)return;
+  socAdd(p,at,'sleep');
+  p.res.onBreak=true; p.sc=sc; p.heading=rand(-.26,.26);
+  p.m.root.add(breakCarton()); homes.push(at);
+  animateResident(p,0);
+  return p;
+}
 // the ones living here: those already here keep their places (moving out of the way of a bigger mould), the rest made up
 function socPopulate(T) {
   const r = rngFrom(hash32(T * 3 + 11) ^ ((Date.now() / 1000) | 0)), want = clamp(Math.round(BSTAGE.R * 1.5), 8, 12), homes = [], V = stageView();
@@ -1024,6 +1102,30 @@ function socPopulate(T) {
   const opening=socSpot(r,reserve,{vis:V,minR:1.2,maxR:BSTAGE.R-0.62,
     rad:G.rackScale*1.07+0.16,drop:true,preferLow:true});
   if(opening)homes.push(opening);
+  const sleeper=seatSleeper(r,T,homes,V,want);
+  // Flatten just the muck underneath the cardboard when the floor is rebuilt.
+  if(sleeper) for(const m of BSTAGE.mounds) {
+    const d=Math.hypot(m.position.x-sleeper.wp.x,m.position.z-sleeper.wp.z);
+    if(d<Math.max(m.scale.x,m.scale.z)+sleeper.sc*2) m.scale.y=.014;
+  }
+  // On a narrow phone the random seats often all end up off screen.
+  // Prefer the same free side aisle for two of the regular residents.
+  if (G.layout.portrait && SOC.res.length===1 && !lessMotion.matches) {
+    const side=r()<.5 ? -1 : 1, sc=Math.min(.36,G.rackScale*1.1), rad=sc*1.42+.13;
+    for(const sign of [side,-side]) {
+      const x=sign*(INSET/2+.37+rad);
+      const places=[-1.9,-1.4,-.9,-.4,.1,.6,1.1,1.6].filter(z=>
+        !socKeepOut(x,z,rad) && onScreen(V,x,z) &&
+        !homes.some(o=>Math.hypot(x-o.x,z-o.z)<rad+o.r));
+      if(places.length<3) continue;
+      for(const z of [places[0],places[Math.min(4,places.length-1)]]) {
+        const at=V3(x,0,z);at.r=rad;
+        const p=socModel({...randomPoly(2,r),color:(r()*PALETTE.length)|0,face:true,ts:hash32(T*31+homes.length)});
+        if(p){socAdd(p,at,'sit');p.sc=sc;homes.push(at);}
+      }
+      break;
+    }
+  }
   const kinds = ['sit', 'sit', 'sit', 'stare', 'sleep', 'sleep', 'rock', 'sit'];
   for (let i = SOC.res.length; i < want; i++) {
     const rec = socRec(r, T, i, 0.3), sc = G.rackScale * (1.05 + r() * 0.3), rad = bodyRad(rec, sc), vis = i < want - 4 ? V : null;
@@ -1084,15 +1186,70 @@ function socScatterDiscards() {
 }
 
 function socDisposeAll() {
+  SOC.spat=null;
+  const pad=BSTAGE.carton;
+  if(pad?.parent)pad.parent.remove(pad);
   for (const p of SOC.res) disposeModel(p); for (const p of SOC.fallen) disposeModel(p); SOC.res.length = 0; SOC.fallen.length = 0;
   for (const b of SOC.blubs) { if (b.m.parent) b.m.parent.remove(b.m); } SOC.blubs.length = 0; SOC.queue.length = 0;
 }
 function socGo(p, to, speed, hop, then) { const R = p.res; if(!p.m || !clearPath(p,to))return; R.go = to.clone(); R.speed = speed; R.hop = !!hop; R.then = then || null; }
+// Only a walking resident can start this, on actual cell contact. No game pieces.
+const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// Occasionally take a longer walk along the edge. If nobody gets in the way,
+// this is just a walk. Contact is handled by the ordinary separation pass.
+function passBy() {
+  const awake=SOC.res.filter(p=>p.m && p.hasFace && p.res.kind!=='sleep' &&
+    !p.res.leaving && !p.res.go && !p.res.backAt && p.res.watchUntil<G.time);
+  for(const a of awake) for(const b of awake) {
+    const d=a.wp.distanceTo(b.wp);
+    if(d<.95 || d>3.1) continue;
+    const v=b.wp.clone().project(camera);
+    if(Math.abs(v.x)>.90 || Math.abs(v.y)>.78) continue;
+    const dx=(b.wp.x-a.wp.x)/d, dz=(b.wp.z-a.wp.z)/d;
+    const to=V3(b.wp.x+dx*.35-dz*.32,0,b.wp.z+dz*.35+dx*.32);
+    if(!clearPath(a,to,true)) to.set(b.wp.x+dx*.25+dz*.28,0,b.wp.z+dz*.25-dx*.28);
+    if(!clearPath(a,to,true)) continue;
+    socGo(a,to,.64,false,()=>{a.res.backAt=G.time+1.4;});
+    return;
+  }
+}
+function bumpResidents(a,b) {
+  if (SOC.spat || G.time<SOC.calmUntil || lessMotion.matches || G.rescue.phase!=='play' ||
+      G.cut || G.hold || SOC.glowK || !(a.res.go || b.res.go)) return;
+  for (const p of [a,b]) {
+    const R=p.res;
+    if (R.kind==='sleep' || R.leaving || !p.m.pupils.length || R.watchUntil>G.time) return;
+    const v=p.wp.clone().project(camera);
+    if (Math.abs(v.x)>.88 || Math.abs(v.y)>.84) return;
+  }
+  SOC.spat=a.res.go ? {a:b,b:a,start:G.time} : {a,b,start:G.time};
+  SOC.calmUntil=G.time+rand(50,85);
+  for(const p of [a,b]){
+    const R=p.res;
+    if(R.go) R.backAt=G.time+2.2;
+    R.go=R.then=null; R.turn=p.heading; R.idleT=rand(4,9);
+  }
+}
 function animateResident(p, dt) {
   const R = p.res, m = p.m; if (!m) return; const t = G.time;
-  let by = 0, rx = 0, rz = 0, sy = 1, arms = 'hide', legs = 'hide';
+  let by = 0, lean = 0, rx = 0, rz = 0, sy = 1, arms = 'hide', legs = 'hide';
   const waiting = R.leaving && t < R.walkAt;
-  if (waiting) {
+  const spat=SOC.spat, other=spat && (p===spat.a ? spat.b : p===spat.b ? spat.a : null);
+  if (other) {
+    const k=t-spat.start, first=p===spat.a;
+    const pulse=(at,d)=>Math.sin(Math.PI*clamp((k-at)/d));
+    const shove=pulse(first ? .58 : 1.04,.32);
+    const recoil=pulse(0,.28)+pulse(first ? 1.15 : .69,.29);
+    const dx=other.wp.x-p.wp.x, dz=other.wp.z-p.wp.z;
+    const turn=Math.atan2(dx,dz);
+    p.look=other.m.root.position;
+    p.heading=lerpAngle(p.heading,turn,clamp(dt*8));
+    arms=k<.25?'half':shove>.1?'clutch':recoil>.1?'flail':'half';
+    legs=shove>.1?'tap':'brake';
+    rx=.22*shove-.25*recoil; rz=(first?1:-1)*(.13*recoil+.07*shove);
+    by=.12*shove; sy=1-.23*recoil; lean=.23*shove-.32*recoil;
+    setMood(p,k<.23?'startle':recoil>.4?'flinch':'glare',.08);
+  } else if (waiting) {
     legs = 'limp';
     rx = R.linger ? -0.10 : 0.1;
   } else if (R.go) {
@@ -1108,7 +1265,10 @@ function animateResident(p, dt) {
       legs = 'run'; if (R.hop) by = Math.abs(Math.sin(R.ph)) * 0.17; else { by = Math.abs(Math.sin(R.ph)) * 0.035; rz = Math.sin(R.ph) * 0.05; rx = 0.08; }
     } else { R.go = null; const f = R.then; R.then = null; if (f) { f(); if (!p.m) return; } }
   } else {
-    if (R.kind === 'sleep') sy = 1 + Math.sin(t * 0.95 + R.seed) * 0.032;
+    if (R.kind === 'sleep') {
+      sy = 1 + Math.sin(t * 0.95 + R.seed) * (R.onBreak ? .075 : .032);
+      if (R.onBreak) arms='droop';
+    }
     else { sy = 1 + Math.sin(t * 1.5 + R.seed) * 0.018; if (R.kind === 'rock') { rz = Math.sin(t * 1.2 + R.seed) * 0.06; rx = 0.05; } }
     R.idleT -= dt;
     if (R.idleT <= 0 && R.kind !== 'sleep' && !R.backAt) {
@@ -1119,7 +1279,7 @@ function animateResident(p, dt) {
     if (R.turn !== undefined) p.heading = lerpAngle(p.heading, R.turn, clamp(dt * 1.2));
     if (R.backAt && t > R.backAt) { R.backAt = 0; socGo(p, R.home, R.hop ? 0.75 : 0.32, false); }
   }
-  p.look = R.watchUntil > t && R.watchPos ? R.watchPos : R.kind === 'sleep' ? null : (SOC.lookAll || R.lookAt);
+  if (!other) p.look = R.watchUntil > t && R.watchPos ? R.watchPos : R.kind === 'sleep' ? null : (SOC.lookAll || R.lookAt);
   m.root.position.set(p.wp.x, 0, p.wp.z); m.root.scale.setScalar(p.sc); m.root.rotation.set(0, p.heading, 0);
   if (R.leaving && G.rescue.phase === 'rise') {
     const bow = smooth(clamp((t - R.walkAt + 0.15) / 0.43));
@@ -1133,12 +1293,12 @@ function animateResident(p, dt) {
       R.step = step;
     }
   }
-  if(!R.leaving && R.kind!=='sleep'){
+  if(!other && !R.leaving && R.kind!=='sleep'){
     if(t>p.upAt && t<p.upUntil){rx-=0.22;arms='half';}
     else if(t-(p.startled??-5)<0.3){sy*=0.82;arms='clutch';}
     else if(R.watchUntil>t && R.kind==='rock'){rx+=0.08;arms='droop';}
   }
-  m.body.position.set(0,by+Math.abs(rx)*p.h*0.35,0);m.body.rotation.set(rx,0,rz);m.body.scale.set(1,sy,1);
+  m.body.position.set(0,by+Math.abs(rx)*p.h*0.35,lean);m.body.rotation.set(rx,0,rz);m.body.scale.set(1,sy,1);
   poseArms(p, arms, dt); poseLegs(p, legs, dt); updateFace(p, dt); placeShadow(p, 0, by * 0.8);
 }
 // the lid up there opens: light, and a handful more come down
@@ -1298,6 +1458,7 @@ function binSeparate() {
       if (q <= 0) continue; if (q > pen) pen = q; if (e > 1e-4) { sx += ex / e * q; sz += ez / e * q; }
     }
     if (pen <= 0) continue;
+    if(a.res && b.res) bumpResidents(a,b);
     if (d > 1e-4) { sx += dx / d * pen * 0.35; sz += dz / d * pen * 0.35; } else sx += pen * 0.35;
     const sl = Math.hypot(sx, sz) || 1, nx = sx / sl, nz = sz / sl;
     // a block walking in to the mould has right of way: whoever sits or lies in its path is shoved aside; two walking share it;
@@ -1315,18 +1476,24 @@ function binSeparate() {
       const x=p.wp.x+nx*lim,z=p.wp.z+nz*lim;
       if(side && !p.res?.leaving && socKeepOut(x,z,bodyRad(p,p.sc))) return;
       p.wp.x=x;p.wp.z=z;
-      if(p.res && !p.res.go) p.res.home.copy(p.wp);
+      if(p.res && !p.res.go && SOC.spat?.a!==p && SOC.spat?.b!==p) p.res.home.copy(p.wp);
     };
     shift(a,-push*sa);shift(b,push*sb);
   }
 }
 function socUpdate(dt) {
   if (!BSTAGE.set || !BSTAGE.set.visible) return;
-  runGameTimers(); binSeparate();
+  runGameTimers();
+  if(SOC.spat && (G.time-SOC.spat.start>1.77 || lessMotion.matches || G.rescue.phase!=='play' || G.cut || G.hold || SOC.glowK)) SOC.spat=null;
+  binSeparate();
   for (const p of SOC.res) animateResident(p, dt);
   for (let i = SOC.fallen.length - 1; i >= 0; i--) animateFallen(SOC.fallen[i], dt);
   for (let i = SOC.queue.length - 1; i >= 0; i--) if (G.time >= SOC.queue[i].when) { const q = SOC.queue[i]; SOC.queue.splice(i, 1); socDrop(q); }
   const R = G.rescue, playing = R && R.phase === 'play' && !G.paused && !G.cut && !G.hold;
+  if (playing && !lessMotion.matches && !SOC.glowK && G.time>SOC.walkAt && G.time>SOC.calmUntil) {
+    SOC.walkAt=G.time+rand(42,68);
+    passBy();
+  }
   if (playing) { SOC.fallT -= dt; if (SOC.fallT <= 0) socFall(); }
   if (SOC.glowK > 0) { // the light from up there while the lid is open
     SOC.glowT += dt; const k = SOC.glowT < 0.35 ? smooth(SOC.glowT / 0.35) : 1 - smooth((SOC.glowT - 1.6) / 0.9);
@@ -2308,6 +2475,7 @@ function enterBinStage(R) {
   }
   showOutside(false);
   SOC.fallT = rand(24, 36);
+  SOC.calmUntil=G.time+8; SOC.walkAt=G.time+rand(15,24);
   setCam(stageCamHigh()); camMove(G.camGame, 2.1, smoother);
   fadeTo(0, null, 0.5);
   SND.binLand && SND.binLand();

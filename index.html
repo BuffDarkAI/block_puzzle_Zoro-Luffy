@@ -1045,6 +1045,7 @@ const MOODS = {
   clouded: { eyes: 'clouded', brows: 'none', mouth: 'slack', blush: 0 },
   dead: { eyes: 'dead', brows: 'none', mouth: 'slack', blush: 0 },
   // down in the bin: thrown away once already, and it shows
+  glare: { eyes: 'open', brows: 'push', mouth: 'grit', flush: 0.7, pupil: .85 },
   gloom: { eyes: 'half', brows: 'none', mouth: 'flat', blush: 0, pupil: .78, pale: .3 },
   sleep: { eyes: 'blink', brows: 'none', mouth: 'slack', blush: 0 },
   beam: { eyes: 'happy', brows: 'up', mouth: 'beam', blush: 1.15, kira: 1 }, // the mould is full: only now, a real smile
@@ -6193,7 +6194,7 @@ function cutKnown() { try { return localStorage.getItem('bp.cutKnown') === '1' |
 
 /* ---------- 21. sound ---------- */
 const SND = (() => {
-  let ctx = null, master = null, bus = null, verbIn = null, noiseBuf = null, on = true, musicIn = null, mlp = null, tinIn = null, vgain = null;
+  let ctx = null, master = null, bus = null, verbIn = null, noiseBuf = null, on = true, musicIn = null, musicRoom = null, tinIn = null, vgain = null;
   try { on = localStorage.getItem('bp.sound') !== 'off'; } catch (e) { }
   const recent = { step: [], hop: [], drip: [], snip: [] };
   function makeIR(sec, decay) {
@@ -6212,10 +6213,33 @@ const SND = (() => {
     verbIn = verb;
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     // music: its own soft room, straight to the master so the effects compressor never pumps it
-    mlp = ctx.createBiquadFilter(); mlp.type = 'lowpass'; mlp.frequency.value = 5200; mlp.Q.value = 0.5;
-    const mverb = ctx.createConvolver(); mverb.buffer = makeIR(2.8, 2.6); const mvg = ctx.createGain(); mvg.gain.value = 0.34;
+    const mlp = ctx.createBiquadFilter(); mlp.type = 'lowpass'; mlp.frequency.value = 5200; mlp.Q.value = 0.5;
+    const mverb = ctx.createConvolver(); mverb.buffer = makeIR(2.8, 2.6);
     musicIn = ctx.createGain(); musicIn.gain.value = 0;
-    musicIn.connect(mlp); mlp.connect(master); mlp.connect(mverb); mverb.connect(mvg); mvg.connect(master);
+    musicIn.connect(mlp); mlp.connect(mverb);
+    function gain(value) { const g = ctx.createGain(); g.gain.value = value; return g; }
+    const open = gain(1), closed = gain(0);
+    musicRoom = {open, closed, soft: gain(0)};
+    mlp.connect(open); mverb.connect(gain(.34)).connect(open); open.connect(master);
+
+    // The right hand reaches Ab5 (831 Hz). Soften the hammer and upper
+    // harmonics above it, keeping the notes in both the piano and room return.
+    const lid = ctx.createBiquadFilter(), air = ctx.createBiquadFilter();
+    lid.type = 'highshelf'; lid.frequency.value = 1050; lid.gain.value = -15;
+    air.type = 'lowpass'; air.frequency.value = 1650; air.Q.value = -3;
+    musicRoom.soft.connect(gain(.60)).connect(lid);
+    mverb.connect(gain(.82)).connect(lid);
+    lid.connect(air); air.connect(closed); closed.connect(master);
+    // Only the short reflections off the bin walls get a hollow low-mid ring.
+    const wall = ctx.createBiquadFilter();
+    wall.type = 'bandpass'; wall.frequency.value = 365; wall.Q.value = .8;
+    air.connect(wall);
+    for (const [time, feedback] of [[.019, .40], [.031, .34]]) {
+      const delay = ctx.createDelay(.06); delay.delayTime.value = time;
+      wall.connect(delay);
+      delay.connect(gain(feedback)).connect(delay);
+      delay.connect(gain(.17)).connect(closed);
+    }
   }
   function init() {
     if (ctx) return true;
@@ -6389,7 +6413,16 @@ const SND = (() => {
       if (best === null) return false;
       const src = ctx.createBufferSource(); src.buffer = bufs[best]; src.playbackRate.value = Math.pow(2, (m - best) / 12);
       const g = ctx.createGain(); g.gain.setValueAtTime(vel, t); g.gain.setValueAtTime(vel, t + dur); g.gain.exponentialRampToValueAtTime(0.0005, t + dur + 1.1);
-      src.connect(g); g.connect(dest); src.start(t); src.stop(t + dur + 1.2); return true;
+      src.connect(g); g.connect(dest);
+      // Notes are scheduled a bar ahead. Round off the first 80 ms on the
+      // inside path only, so crossing the rim never changes the main piano.
+      if (dest === musicIn) {
+        const attack = ctx.createGain();
+        attack.gain.setValueAtTime(.08, t);
+        attack.gain.linearRampToValueAtTime(1, t + .08);
+        g.connect(attack).connect(musicRoom.soft);
+      }
+      src.start(t); src.stop(t + dur + 1.2); return true;
     }
     return { load, play, get ok() { return !!bufs; } };
   })();
@@ -6443,7 +6476,20 @@ const SND = (() => {
       const t = ctx.currentTime; if (nextT < t + 0.05) nextT = t + 0.1;
       while (nextT < t + 0.7) { bar(nextT); nextT += BAR; }
     }
-    function start() { if (playing) return; playing = true; if (!timer) timer = setInterval(tick, 150); if (ctx) { const g = musicIn.gain; g.cancelScheduledValues(ctx.currentTime); g.setValueAtTime(g.value, ctx.currentTime); g.linearRampToValueAtTime(level, ctx.currentTime + 4); } tick(); }
+    function start() {
+      if (playing) return;
+      playing = true;
+      if (!timer) timer = setInterval(tick, 150);
+      if (ctx) {
+        const t = ctx.currentTime;
+        for (const g of [musicIn.gain, musicRoom.soft.gain]) {
+          g.cancelScheduledValues(t);
+          g.setValueAtTime(g.value, t);
+          g.linearRampToValueAtTime(level, t + 4);
+        }
+      }
+      tick();
+    }
     function current() { const t = ctx ? ctx.currentTime : 0; let c = bars.length ? bars[0].ch : CH.Db9; for (const b of bars) if (b.t <= t) c = b.ch; return c; }
     function chord(kind) { // a soft chord in the current harmony
       if (!ctx || !PIANO.ok) return false; const ch = current(), t = ctx.currentTime + 0.01;
@@ -6806,12 +6852,14 @@ const SND = (() => {
       shriek(p, { f0: 860 * (1 + 0.08 * n), dur: 0.3 + Math.random() * 0.06, vowels: [[0, 'i'], [0.05, 'a'], [0.3, 'a']], start: 0.85, rise: 0.03, top: 1.3, breaks: Math.random() < 0.5 ? 1 : 0, rough: 0.55, flutter: 70, sub: 0.35, drive: 4, breath: 0.35, vol: 0.03, wet: 0.14, cut: 0.1, catch: false });
     },
     groan(p) { // straining through clenched teeth: "으으으읏"
-      vox(p, { f0: G.rescue ? 185 : 300, dur: 1.0, vary: 0.08, fs: 1.1,
+      if (!ready()) return;
+      // In the bin, keep the breath before the cry without the rising vowel.
+      if (!G.rescue) vox(p, { f0: 300, dur: 1.0, vary: 0.08, fs: 1.1,
         pitch: [[0, 0.95], [0.5, 1.12], [0.85, 1.4], [1.0, 1.55]],
         vowels: [[0, 'eu'], [1.0, 'eu']],
         env: [[0.08, 0.45], [0.5, 0.62], [0.9, 0.85], [1.0, 0.45]],
         vib: 25, vibHz: 6, jit: 130, rasp: 0.8, drive: 3, breath: 0.45, lp: 2600, trem: [9.5, 0.35], vol: 0.022, wet: 0.1 });
-      noise(now(), 0.08, 0.9, 0.02, 'bandpass', 5200, 6200, 2.5, { pan: panOf(p), wet: 0.05 }); // air hissing through the teeth
+      noise(now(), 0.08, 0.9, G.rescue ? 0.001 : 0.02, 'bandpass', 5200, 6200, 2.5, { pan: panOf(p), wet: 0.05 }); // air hissing through the teeth
     },
     crunch(k = 1) { // gristle giving way under the blade: hard crackles over a dull crunch
       if (!ready()) return; const t = now(); k = clamp(Number.isFinite(k) ? k : 1, 0.2, 1.4); const n = 3 + Math.round(k * 4);
@@ -6820,7 +6868,8 @@ const SND = (() => {
       tone('sine', 165, 62, t, 0.002, 0.13, 0.22 * k, { wet: 0.04 });
     },
     moan(p, k = 1) { // a shaking, broken 'eueueu' between the bites
-      vox(p, { f0: (G.rescue ? 196 : 330) * (0.95 + Math.random() * 0.1), dur: 0.95, vary: 0.1, fs: 1.1,
+      if (G.rescue) return;
+      vox(p, { f0: 330 * (0.95 + Math.random() * 0.1), dur: 0.95, vary: 0.1, fs: 1.1,
         pitch: [[0, 0.96], [0.25, 1.08], [0.6, 1.0], [0.95, 0.86]],
         vowels: [[0, 'eu'], [0.6, 'eu'], [0.95, 'eo']],
         env: [[0.09, 0.55], [0.35, 0.85], [0.7, 0.6], [0.95, 0]],
@@ -7061,10 +7110,11 @@ const SND = (() => {
       scatter(pops, 'sine', .3, .7, 1400);
     },
     inside(on) {
-      if (!ctx || !mlp) return;
+      if (!ctx || !musicRoom) return;
       if (on) warmCalls();
       const t = now();
-      mlp.frequency.setTargetAtTime(on ? 780 : 5200, t, 0.3);
+      musicRoom.open.gain.setTargetAtTime(on ? 0 : 1, t, .075);
+      musicRoom.closed.gain.setTargetAtTime(on ? 1 : 0, t, .075);
       if (tinIn) tinIn.gain.setTargetAtTime(on ? 0.2 : 0, t, 0.25);
       if (vgain) vgain.gain.setTargetAtTime(on ? 0.34 : 0.22, t, 0.3);
     },
@@ -7174,11 +7224,11 @@ const SND = (() => {
       for (let i = 0; i < 2; i++) noise(t + i * 0.14, 0.02, 0.07, 0.035, 'bandpass', 1200, 2200, 1.2, { pan, wet: 0.05 });
     },
     async _offline(name, arg, sec = 2.5, raw = false) {
-      const save = { ctx, master, bus, verbIn, noiseBuf, on, musicIn, mlp, tinIn, vgain };
+      const save = { ctx, master, bus, verbIn, noiseBuf, on, musicIn, musicRoom, tinIn, vgain };
       const off = new OfflineAudioContext(2, 44100 * sec, 44100); ctx = off; on = true;
       graph(); master.gain.value = 0.95;
-      let err = null; try { musicIn.gain.value = 1.15; if (name === '_music') { for (let i = 0; i < arg; i++) MUSIC._bar(0.1 + i * 3.75); } else if (Array.isArray(arg)) this[name](...arg); else this[name](arg); } catch (e) { err = e.message; }
-      const buf = await off.startRendering(); ctx = save.ctx; master = save.master; bus = save.bus; verbIn = save.verbIn; noiseBuf = save.noiseBuf; on = save.on; musicIn = save.musicIn; mlp = save.mlp; tinIn = save.tinIn; vgain = save.vgain;
+      let err = null; try { musicIn.gain.value = musicRoom.soft.gain.value = 1.15; if (name === '_music') { for (let i = 0; i < arg; i++) MUSIC._bar(0.1 + i * 3.75); } else if (Array.isArray(arg)) this[name](...arg); else this[name](arg); } catch (e) { err = e.message; }
+      const buf = await off.startRendering(); ctx = save.ctx; master = save.master; bus = save.bus; verbIn = save.verbIn; noiseBuf = save.noiseBuf; on = save.on; musicIn = save.musicIn; musicRoom = save.musicRoom; tinIn = save.tinIn; vgain = save.vgain;
       let peak = 0, sum = 0, n = 0, last = 0; const cl = buf.getChannelData(0), cr = buf.getChannelData(1), d = new Float32Array(cl.length); for (let i = 0; i < d.length; i++) d[i] = (cl[i] + cr[i]) / 2;
       for (let i = 0; i < d.length; i++) { const x = Math.abs(d[i]); if (x > peak) peak = x; sum += d[i] * d[i]; n++; if (x > 0.003) last = i; }
       return { peak, rms: Math.sqrt(sum / n), len: last / 44100, err, data: raw ? Array.from(d) : undefined };
@@ -7187,9 +7237,10 @@ const SND = (() => {
   const MULT = { step: 1.7, pant: 1.8, skid: 3, trip: 4, bonk: 1.9, hop: 2.2, lift: 2.3, place: 2.3, nope: 0.65, undo: 2.4, complete: 1.35, gasp: 3.2, armed: 4, sensor: 2.2, whoosh: 2.2, thud: 1.6, whimper: 2.6, fanfare: 1.1, ui: 3, lidShut: 2.6, motor: 1.5, snipOpen: 1.6, snip: 1.5, tear: 1.25, rip: 1.5, scream: 2.6, yelp: 2.6, groan: 2.6, moan: 2.6, crunch: 2.3, sob: 2.4, drip: 2.2, knock: 2.5, muffled: 3.2, dive: 2, binLand: 2.2, rise: 1.8, kiln: 2.2, sizzle: 1.6, tileLay: 2.3, heartbeat: 1.5, pour: 1.20, chime: 1.4, lidAbove: 3.2, fallWhoosh: 2.0, spent: 2.0, splat: 1.35, murmur: 2.7, cough: 3, sniff: 2.7, sigh: 3.3, mudBlub: 2.4, binCreak: 1.6, moldKnock: 2, glazeSplat: 1.5, pourEnd: 1.15, gulp: 1.85, cheerDrown: 1.7, blop: 1.25, plip: 1.85, screamChorus: 1.8, boil: 1.8, seogeok: 1.6, tteudeuk: 1.6, tteudeukWet: 1.6, fiberPop: 1.8, stretchCreak: 2, rustyCreak: 1.8, dullBite: 1.8, grind: 1.8, slipSqueak: 1.8, wetSquelch: 1.8, toothCrack: 1.8, shardTick: 2, sniffle: 2.4, snotPop: 2.2, sobWail: 2.2 };
   // Cut effects share the same transients as the cries. Leave falls, music and the main board alone.
   const BIN_CUT_MIX = {
-    tteudeukWet:0.54, dullBite:0.55, wetSquelch:0.60, grind:0.68, slipSqueak:0.62, rustyCreak:0.73,
-    fiberPop:0.68, crunch:0.65, toothCrack:0.70, shardTick:0.70, stretchCreak:0.75
+    tteudeukWet:0.54, dullBite:0.55, wetSquelch:0.60, grind:0.68, slipSqueak:0.62, rustyCreak:0.10,
+    fiberPop:0.68, crunch:0.65, toothCrack:0.70, shardTick:0.70, stretchCreak:0.06
   };
+  const BIN_QUIET = { sobWail:0.05, binCreak:0.10 };
   // Only the outside cutaway updates the physical bin while G.rescue is active.
   // Leave the normal discard, the tower and the player's own return trip at full volume.
   const FAR_BIN = { lidShut:.18, motor:.28, knock:.075, muffled:.12 };
@@ -7199,8 +7250,11 @@ const SND = (() => {
       const prev=VOL;
       const distant = G.rescue && FAR_BIN[k];
       if (distant && G.rescue.skipped) return;
-      const placing=G.rescue&&(k==='place'||k==='moldKnock');
-      VOL=MULT[k]*(placing?0.71:G.rescue&&G.cut?.mode==='anim'?(BIN_CUT_MIX[k]??1):1);
+      VOL=MULT[k];
+      if (G.rescue) {
+        const cutGain = G.cut?.mode==='anim' ? BIN_CUT_MIX[k] : undefined;
+        VOL *= BIN_QUIET[k] ?? cutGain ?? (k==='place'||k==='moldKnock' ? .71 : 1);
+      }
       try {
         if (distant) {
           VOL *= distant;
@@ -7463,7 +7517,7 @@ const BIN_UNLOCK_LEVEL = 20;
 async function loadBinStage() {
   await new Promise((resolve,reject) => {
     const script = document.createElement('script');
-    script.src = 'bin.js?v=17';
+    script.src = 'bin.js?v=18';
     script.onload = resolve; script.onerror = reject;
     document.head.appendChild(script);
   });
