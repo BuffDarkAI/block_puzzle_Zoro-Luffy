@@ -236,6 +236,7 @@ body.inBin #levelLabel{position:static;transform:none;margin-inline:auto}
   <button class="secondary" id="restartBtn" data-i18n="restart">이 판 다시 하기</button>
   <button class="secondary" id="upBtn" hidden data-i18n="bin.up">위로 올라가기</button>
   <button class="secondary" id="replayBtn" hidden data-i18n="replay">지난 판 다시 하기</button>
+  <button class="secondary" id="downBtn" hidden data-i18n="bin.down">쓰레기통으로 내려가기</button>
   <label class="language-setting">
     <span data-i18n="settings.language">언어</span>
     <select data-language-select>
@@ -295,7 +296,7 @@ body.inBin #levelLabel{position:static;transform:none;margin-inline:auto}
 </div></div>
 <button id="reload" data-i18n="reload">화면을 다시 불러오기</button>
 <script src="game-i18n.js?v=2"></script>
-<script src="messages.js?v=14"></script>
+<script src="messages.js?v=15"></script>
 <script>
 const gameText = createGameI18n({
   messages: blockPuzzleMessages,
@@ -2648,6 +2649,7 @@ function setupLevel(L) {
   $('#redoBtn').classList.remove('nudge');
   updateCount(); controls();
   G.picture = null; G.clearShown = false;
+  prepareBin();
 }
 
 /* ---------- 13. intro: the crowd ---------- */
@@ -2915,6 +2917,14 @@ function animatePiece(p, dt) {
     sy *= 1 + T.e * 0.05 * tr - T.sp * 0.06 * tr; by += Math.abs(T.e) * 0.02 * tr;
     if (p.isPart && p.hasFace) { const age = G.time - (p.cutAt || 0); sy *= 1 + 0.045 * Math.sin(G.time * TAU * lerp(1.4, 3.4, Math.exp(-age / 6))) * Math.max(0.25, Math.exp(-age / 8)); } // panting, fast and shallow
   }
+  if (p.pairedAt != null) {
+    const f=(t-p.pairedAt)/.42;
+    if (f>=1 || p.state!=='board' || G.rescue?.phase!=='play') delete p.pairedAt;
+    else {
+      const k=Math.sin(Math.PI*f);
+      by+=.14*k; sy*=1-.17*k; rz+=.046*k;
+    }
+  }
   const shock=t-Math.max(p.lostAt??-5,p.startled??-5);
   if(shock<0.31&&shock>=0&&p.state!=='cutfx'){
     const w=Math.sin(Math.PI*shock/0.31);
@@ -3023,11 +3033,19 @@ function pickPiece(cx, cy, filter = pickable) {
   for (const p of G.pieces) { if (!filter(p) || p.pos) continue; const s = screenOf(p.m.root.position); const d = Math.hypot(s.x - cx, s.y - cy); if (d < bd) { bd = d; best = p; } }
   return best;
 }
+function binTapped(cx, cy) {
+  if (!BIN.root.visible) return false; const ray = rayAt(cx, cy);
+  if (ray.intersectObjects(G.pieces.filter(pickable).map(p => p.m.slab), false).length) return false;
+  return ray.intersectObject(BIN.body, true).length > 0;
+}
 function canInput() { return !G.paused && (G.mode === 'play' || G.mode === 'dispose'); }
 canvas.addEventListener('pointerdown', e => {
   SND.unlock && SND.unlock();
   if (!canInput() || G.hold || (e.button !== undefined && e.button > 0)) return;
   if (G.dropping) return;
+  // A tap on a closed bin must not remove a selected piece or trigger a nearby rack pick.
+  if (binTicket && G.mode === 'play' && !G.rescue && (!binStage || G.level < BIN_UNLOCK_LEVEL)
+      && (!G.cut || G.cut.mode === 'choose') && binTapped(e.clientX,e.clientY)) return;
   if (G.cut) { cutPointerDown(e); return; }
   if (binStage && binStage.beginBinTap(e)) return;
   if (binStage) hideBinAsk();
@@ -3204,8 +3222,8 @@ function putDown(p, pos, h, fromTap) {
       moldKnock(p);
     }
     refreshRackMoods(); updateCount(); controls(); say();
-    if (G.rescue && p.isPart && G.pieces.some(q => q !== p && q.pos && q.block === p.block)) say('rescue.samePiece', true, 3.4); // the counter did not go up: this is why
-    if (G.mode === 'play' && isFull()) { if (G.rescue) rescueFull(); else startBeat(); }
+    if (G.mode === 'play' && G.rescue) rescuePlaced(p, isFull());
+    else if (G.mode === 'play' && isFull()) startBeat();
   };
   if (fromTap || p.state !== 'held') { flyTo(p, V3(to.x, 0, to.z), BOARD.cs, 0.26, { toBoard: true, arc: 0.6, done: finish }); }
   else { p.wp.set(to.x, 0, to.z); p.sc = BOARD.cs; p.state = 'board'; finish(); }
@@ -7108,6 +7126,11 @@ $('#cutBtn').addEventListener('click', () => {
 function soundUI() { $('#waves').setAttribute('d', SND.on ? 'M15.5 9q2.2 3 0 6M18.5 6.5q4 5.5 0 11' : 'M15.5 9.5l5 5m0-5-5 5'); gameText.bind($('#soundBtn'), SND.on ? 'mute' : 'unmute', {}, 'aria-label'); }
 $('#soundBtn').addEventListener('click', () => { SND.unlock(); SND.toggle(); soundUI(); SND.ui(); });
 soundUI();
+function syncBinMenu() {
+  const btn = $('#downBtn');
+  btn.hidden = !(binStage?.visitedBin() && G.level >= BIN_UNLOCK_LEVEL && !G.rescue && !BINW.entering && !BINW.exiting);
+  btn.disabled = btn.hidden || !binStage.canEnterBin(true);
+}
 function pauseGame() {
   if (G.paused || G.mode === 'title' || $('#clearDlg').classList.contains('open')) return; // the clear card already stops play; a pause card would open hidden under it
   replayButtons();
@@ -7119,11 +7142,16 @@ function pauseGame() {
   }
   if (G.hold) { const h = G.hold; endDrag(h.lastX, h.lastY, true); }
   if (G.cut && G.cut.stroke) { G.cut.stroke = null; clearCutPreview(); clearTrail(); }
+  syncBinMenu();
   G.paused = true; $('#pauseDlg').classList.add('open'); SND.suspend();
 }
 function closeModals() { $('#pauseDlg').classList.remove('open'); $('#redoDlg').classList.remove('open'); $('#pickDlg').classList.remove('open'); }
 function resumeGame() { if (!G.paused) return; G.paused = false; closeModals(); SND.unlock(); last = performance.now(); }
 $('#pauseBtn').addEventListener('click', () => { SND.unlock(); SND.ui(); pauseGame(); });
+$('#downBtn').addEventListener('click', () => {
+  if (!G.paused || $('#downBtn').hidden || !binStage?.canEnterBin(true)) return;
+  resumeGame(); binStage.enterBin();
+});
 $('#upBtn').addEventListener('click', () => { if (G.rescue) { SND.ui(); exitBin(); } });
 $('#skipKiln').addEventListener('pointerdown', e => e.stopPropagation());
 $('#skipKiln').addEventListener('click', e => { e.stopPropagation(); if(G.rescue) skipKiln(); });
@@ -7296,37 +7324,59 @@ canvas.addEventListener('webglcontextrestored', () => {
 
 /* ---------- 23. boot + loop ---------- */
 // An unlisted preview link, not a login. Do not load the optional scene on ordinary visits.
+const binTicket = new URLSearchParams(location.search).get('bin');
 async function loadBinPreview() {
-  const ticket = new URLSearchParams(location.search).get('bin');
-  if (!ticket || !globalThis.crypto?.subtle) return null;
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ticket));
+  if (!binTicket || !globalThis.crypto?.subtle) return null;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(binTicket));
   const hash = Array.from(new Uint8Array(digest), v => v.toString(16).padStart(2,'0')).join('');
   if (hash !== '044de0cf8a0a10ab02b62976008e00b126efd69b7d6868283eff4dc5a33f166c') return null;
   await new Promise((resolve,reject) => {
     const script = document.createElement('script');
-    script.src = 'bin.js?v=15';
+    script.src = 'bin.js?v=16';
     script.onload = resolve; script.onerror = reject;
     document.head.appendChild(script);
   });
+  if (window.requestIdleCallback) await new Promise(resolve => requestIdleCallback(resolve, {timeout:350}));
   return createBinStage({
     get camCur() { return camCur; }, get ENV() { return ENV; }, get noticeActive() { return sayTimer > 0; },
     $, BIN, BINS, BOARD, EDGE_X, G, GRAIN, HORIZON, INSET, MAX_ANISO, PALETTE, PUD, PUD_GEO, SMEAR, SND, SPR, STAIN, TAU, TOP, TOWER, V3,
-    addMold, animatePiece, applyCam, baseRackMood, binAge, binRecord, blobMesh, buildBoard, buildModel, camMove, camera, canvasTex,
+    addMold, animatePiece, applyCam, baseRackMood, binAge, binRecord, binTapped, BIN_UNLOCK_LEVEL, blobMesh, buildBoard, buildModel, camMove, camera, canvasTex,
     clamp, clearCutPreview, clearPieces, clearPuddles, computeLayout, controls, cutKnown, cutOptions, cutUI, deselect, disposeGhost,
     disposeGroup, disposeModel, drawSmears, dropPuddle, dustBurst, easeIn, easeOut, endDrag, exitCutMode, faceHas, faceMat, faceMid,
     faceRect, faceWorld, fitCamera, fits, floor, floorTex, freezeTowerPiece, hash32, hemi, hideGuide, keepPixels, lerp, lerpAngle,
-    live, makeCanvas, newPiece, normCells, particles, partsFor, pickable, pieceTopTexture, placeShadow, poseArms, poseLegs, rand,
-    randomPoly, rayAt, readRecord, recFaceOpts, renderer, resumeGame, rngFrom, roundRectPath, say, scene, screenOf, setCam, setMood,
+    live, makeCanvas, newPiece, normCells, particles, partsFor, pieceTopTexture, placeShadow, poseArms, poseLegs, rand,
+    randomPoly, readRecord, recFaceOpts, renderer, resumeGame, rngFrom, roundRectPath, say, scene, screenOf, setCam, setMood,
     sky, slabGeometry, sliceBlock, smooth, smoother, spawn, sun, tornFaces, tornRim, updateBin, updateCount, updateDrips, updateFace,
     speckle, clearSceneParticles, updateParticles, updatePuddles, updateTween
   });
 }
 $('#startBtn').disabled = true;
-const binStage = await loadBinPreview().catch(err => { console.warn('Bin preview unavailable', err); return null; });
-const { BINW, BSTAGE, TILES, binStageCircle, binTapped, binWorldTick, defectBump, exitBin, fillBinStageHeap,
-    fitBinStageSet, skipKiln, hideBinAsk, loadTiles, moldKnock, refreshWaitingArea, rescueDistinct, rescueFull,
-    rescueHint, rescueWarn, restartRescue, showBinAsk, socPopulate, socUpdate, updateBinStageAmbience, updateKiln,
-    updateMoldRattle, updateRescue } = binStage || {};
+const BIN_UNLOCK_LEVEL = 20;
+let binStage = null, binLoading = false;
+let BINW, BSTAGE, binStageCircle, binWorldTick, defectBump, exitBin, fillBinStageHeap, fitBinStageSet, skipKiln,
+    hideBinAsk, moldKnock, refreshWaitingArea, rescueDistinct, rescuePlaced, rescueHint, rescueWarn,
+    restartRescue, socPopulate, socUpdate, updateBinStageAmbience, updateKiln, updateMoldRattle, updateRescue;
+// Never make the title, main board, or a saved game wait for the extra scene.
+async function prepareBin() {
+  if (binStage || binLoading || G.level < BIN_UNLOCK_LEVEL || !binTicket) return;
+  binLoading = true;
+  try {
+    const stage = await loadBinPreview();
+    if (!stage) return;
+    stage.loadTiles();
+    ({ BINW, BSTAGE, binStageCircle, binWorldTick, defectBump, exitBin, fillBinStageHeap, fitBinStageSet, skipKiln,
+      hideBinAsk, moldKnock, refreshWaitingArea, rescueDistinct, rescuePlaced, rescueHint, rescueWarn,
+      restartRescue, socPopulate, socUpdate, updateBinStageAmbience, updateKiln, updateMoldRattle, updateRescue } = stage);
+    binStage = stage;
+    for (const it of BINS.items) binLook(it);
+    if (G.paused) syncBinMenu();
+  } catch (err) {
+    console.warn('Bin preview unavailable', err);
+  } finally {
+    binLoading = false;
+  }
+}
+window.addEventListener('online', prepareBin);
 new ResizeObserver(() => resize()).observe(stageEl);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 function boot(checkpoint) {
@@ -7339,7 +7389,7 @@ function boot(checkpoint) {
     clearClock = checkpoint.clock; tower = checkpoint.tower; L = checkpoint.frontier;
   }
   G.frontier = L; G.clock = Math.max(clearClock, loadClock(L));
-  loadBin(bin); loadTower(tower); loadStains(); loadSmears(); if (binStage) loadTiles();
+  loadBin(bin); loadTower(tower); loadStains(); loadSmears();
   setupLevel(L); binLevelStart();
   queueMeat(PALETTE.map((_, i) => i)); // and the rest, slowly, while nothing is happening
   resize();
@@ -7366,7 +7416,7 @@ boot(await openClearRecord());
 $('#startBtn').disabled = false;
 requestAnimationFrame(frame);
 // test hooks (harmless in production)
-window.__bp = { rescue: binStage, meatTex: ci => meatTextures(ci), partsFor, sliceBlock, seamRuns, meatCount: () => meatCache.size, G, BINS, TOWER, STAIN, SMEAR, addStain, saveStains, drawSmears, addSmear, juiceBurst, BOARD, nextLevel, updateLift, BOARD_cs: () => BOARD.cs, setupLevel, startIntro, isFull, fits, gridWorld, putDown, startDrop, nextLevel, screenOf, BIN, camera, levelSpec, buildPuzzle, SND, resize, computeLayout, findHint, enterCutMode, chooseCutTarget, startCutFx, seamFromStroke, planeHit, cutPlaneY, saveBin, binLevelStart, towerCam, setCam, setMood, drawFace,
+window.__bp = { get rescue() { return binStage; }, meatTex: ci => meatTextures(ci), partsFor, sliceBlock, seamRuns, meatCount: () => meatCache.size, G, BINS, TOWER, STAIN, SMEAR, addStain, saveStains, drawSmears, addSmear, juiceBurst, BOARD, nextLevel, updateLift, BOARD_cs: () => BOARD.cs, setupLevel, startIntro, isFull, fits, gridWorld, putDown, startDrop, nextLevel, screenOf, BIN, camera, levelSpec, buildPuzzle, SND, resize, computeLayout, findHint, enterCutMode, chooseCutTarget, startCutFx, seamFromStroke, planeHit, cutPlaneY, saveBin, binLevelStart, towerCam, setCam, setMood, drawFace,
   manual(v) { MANUAL = v; last = performance.now(); },
   advance(sec, fps = 60) { const n = Math.max(1, Math.round(sec * fps)); for (let i = 0; i < n; i++) if (!G.paused) tick(1 / fps); renderer.render(scene, camera); },
   render() { renderer.render(scene, camera); } };

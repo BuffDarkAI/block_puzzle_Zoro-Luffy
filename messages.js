@@ -62,6 +62,9 @@ const blockPuzzleMessages = {
     "rescue.broken": "망가진 칸에는 놓을 수 없습니다.",
     "bin.enter": "쓰레기통 안으로",
     "bin.up": "위로 올라가기",
+    "bin.down": "쓰레기통으로 내려가기",
+    "rescue.sameFull": "같은 블록의 조각은 하나로 셉니다. 블록을 {n}개 더 사용해야 합니다.",
+    "rescue.sameStuck": "같은 블록의 조각은 하나로 셉니다. 블록을 {n}개 더 사용해야 합니다. 다시 하기를 누르세요.",
     "bin.skip": "건너뛰기"
   },
   "ja": {
@@ -126,6 +129,9 @@ const blockPuzzleMessages = {
     "rescue.broken": "壊れたマスには置けません。",
     "bin.enter": "ごみ箱の中へ",
     "bin.up": "上に戻る",
+    "bin.down": "ゴミ箱に降りる",
+    "rescue.sameFull": "同じブロックの破片は合わせて1個です。あと{n}個必要です。",
+    "rescue.sameStuck": "同じブロックの破片は合わせて1個です。あと{n}個必要です。やり直してください。",
     "bin.skip": "スキップ"
   },
   "en": {
@@ -190,6 +196,9 @@ const blockPuzzleMessages = {
     "rescue.broken": "Nothing goes on a broken square.",
     "bin.enter": "Into the bin",
     "bin.up": "Go back up",
+    "bin.down": "Go down into the bin",
+    "rescue.sameFull": "Pieces of one block count as one. You need {n} more block{s}.",
+    "rescue.sameStuck": "Pieces of one block count as one. You need {n} more block{s}. Tap Restart.",
     "bin.skip": "Skip"
   },
   "zh-Hans": {
@@ -254,6 +263,9 @@ const blockPuzzleMessages = {
     "rescue.broken": "坏掉的格子放不了。",
     "bin.enter": "进入垃圾桶",
     "bin.up": "回到上面",
+    "bin.down": "下到垃圾桶里",
+    "rescue.sameFull": "同一个方块切出的碎块只算一个。还得多用{n}个方块。",
+    "rescue.sameStuck": "同一个方块切出的碎块只算一个。还得多用{n}个方块。请点重玩本关。",
     "bin.skip": "跳过"
   },
   "zh-Hant": {
@@ -318,6 +330,9 @@ const blockPuzzleMessages = {
     "rescue.broken": "壞掉的格子放不了。",
     "bin.enter": "進入垃圾桶",
     "bin.up": "回到上面",
+    "bin.down": "下到垃圾桶裡",
+    "rescue.sameFull": "同一個方塊切出的碎塊只算一個。還得多用{n}個方塊。",
+    "rescue.sameStuck": "同一個方塊切出的碎塊只算一個。還得多用{n}個方塊。請點重玩本關。",
     "bin.skip": "略過"
   }
 };
