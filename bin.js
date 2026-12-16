@@ -276,9 +276,17 @@ function symRound(P, s, shift) {
   if (bodies.some(b => !b.plan || (b.isPart && !b.src))) return P; // cannot happen; the round as it was is still a good round
   return { n, outside: P.outside.map(cell).sort((a, b) => a - b), defects: P.defects.map(cell), kinds: P.kinds.slice(), cuts: P.cuts, K: P.K, bodies };
 }
-function rescuePuzzle(T) {
+// Keep the source IDs stable for later rotation cycles. Round 8 teaches
+// why two pieces of the same block only count once, so show it second.
+const BIN_OPENING = [1, 8, 2, 3, 4, 5, 6, 7];
+function rescuePuzzle(T, secondTile) {
   const L = binRoundLines(), N = L.length;
-  if (T <= N) return Object.assign(decodeRound(L[Math.max(1, T) - 1]), { T });
+  if (T <= N) {
+    // An existing 6x6 second tile means the player already beat the old
+    // second puzzle. Finish their original sequence without repeating it.
+    const source = secondTile?.n === 6 ? T : (BIN_OPENING[T - 1] ?? T);
+    return Object.assign(decodeRound(L[Math.max(1, source) - 1]), { T });
+  }
   const i = T - 1 - N, loop = N - 4, base = 5 + (i % loop), cycle = (i / loop) | 0;
   return Object.assign(symRound(decodeRound(L[base - 1]), 1 + (cycle % 7), 7 * (cycle + 1)), { T });
 }
@@ -1998,7 +2006,7 @@ function updateTrudge(p, dt) {
 }
 const trudgeDone = () => G.pieces.every(p => p.state !== 'trudge');
 function setupRescueStage(R) {
-  R.P = rescuePuzzle(R.T); R.answer = null;
+  R.P = rescuePuzzle(R.T, TILES.list[1]); R.answer = null;
   R.n = R.P.n; R.K = R.P.K; R.defects = R.P.defects; R.kinds = R.P.kinds; R.outside = R.P.outside; R.dead = R.defects.concat(R.outside);
   G.N = R.n; G.plan = {};
   buildMold(R.n, R.defects, R.kinds, R.outside, hash32(R.T * 7 + 5));
