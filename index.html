@@ -6221,9 +6221,51 @@ const SND = (() => {
     if (ctx) return true;
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
     try { ctx = new AC(); } catch (e) { return false; }
+    ctx.addEventListener('statechange', audioStateChanged);
     graph(); return true;
   }
-  function unlock() { if (!init()) return; if (ctx.state === 'suspended' && !document.hidden && !G.paused) ctx.resume().catch(() => { }); PIANO.load(); SCREAM.load(); }
+  // An OS interruption can leave the film running with a stopped audio clock.
+  // Retry briefly, then wait for focus or a user gesture if playback is blocked.
+  let pageAway = false, retryTimer = 0, attempts = 0;
+  const retryDelays = [60, 250, 750, 1800, 4000];
+  const inactive = () => pageAway || document.hidden || G.paused || lost;
+  const canResume = () => ctx && on && !inactive() && (ctx.state === 'suspended' || ctx.state === 'interrupted');
+  function clearRetries() {
+    clearTimeout(retryTimer); retryTimer = attempts = 0;
+  }
+  function scheduleResume() {
+    if (!canResume() || retryTimer || attempts >= retryDelays.length) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = 0;
+      if (!canResume()) return;
+      ctx.resume().catch(() => {});
+      scheduleResume();
+    }, retryDelays[attempts++]);
+  }
+  function resumeAudio() {
+    if (!canResume()) return;
+    clearRetries();
+    ctx.resume().catch(() => {});
+    scheduleResume();
+  }
+  function suspendAudio() {
+    clearRetries();
+    if (ctx && (ctx.state === 'running' || ctx.state === 'interrupted')) ctx.suspend().catch(() => {});
+  }
+  function audioStateChanged() {
+    if (ctx.state === 'running') {
+      clearRetries();
+      if (inactive()) suspendAudio(); // a late resume must not undo a pause
+    } else if (canResume()) scheduleResume();
+    else clearRetries();
+  }
+  window.addEventListener('pagehide', () => { pageAway = true; suspendAudio(); });
+  window.addEventListener('pageshow', () => { pageAway = false; resumeAudio(); });
+  window.addEventListener('focus', resumeAudio);
+  document.addEventListener('visibilitychange', resumeAudio);
+  document.addEventListener('pointerup', resumeAudio, true);
+  document.addEventListener('keydown', resumeAudio, true);
+  function unlock() { if (!init()) return; resumeAudio(); PIANO.load(); SCREAM.load(); }
   // Only the flight and the furnace are skippable. Gate their direct and
   // reverb sends together, including any voices already scheduled to start later.
   let kilnMix = null, routingKiln = false;
@@ -6275,6 +6317,45 @@ const SND = (() => {
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(f0, t0); if (f1 && f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t0 + a + d); f.Q.value = q;
     const g = ctx.createGain(); env(g, t0, a, peak, d, o.curve);
     src.connect(f); f.connect(g); out(g, o.pan || 0, o.wet ?? 0.1); src.start(t0, Math.random() * 1.5); src.stop(t0 + a + d + 0.05);
+  }
+  // Reuse a source, filter and gain across non-overlapping droplets or
+  // crackles. Preserve every hit, its pan and its own pitch/amplitude envelope.
+  function scatter(hits, type, wet, q = 1, lowpass = 0) {
+    const lanes = [], sine = type === 'sine';
+    for (const h of hits.sort((a,b) => a.t - b.t)) {
+      let lane = lanes.find(l => l.end + .002 <= h.t);
+      if (!lane) {
+        const src = sine ? ctx.createOscillator() : ctx.createBufferSource();
+        const g = ctx.createGain();
+        if (!sine) { src.buffer = noiseBuf; src.loop = true; }
+        let node = src;
+        if (!sine || lowpass) {
+          const filter = ctx.createBiquadFilter();
+          filter.type = sine ? 'lowpass' : type;
+          filter.Q.value = q;
+          if (sine) filter.frequency.value = lowpass;
+          node.connect(filter); node = filter;
+        }
+        const pan = h.pan != null && ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+        node.connect(g);
+        if (pan) g.connect(pan);
+        out(pan || g, 0, wet);
+        lane = { src, g, pan, pitch: sine ? src.frequency : node.frequency, start: h.t };
+        lanes.push(lane);
+      }
+      const { pitch, g, pan } = lane;
+      lane.end = h.t + h.attack + h.decay;
+      if (pan) pan.pan.setValueAtTime(h.pan, h.t);
+      pitch.setValueAtTime(h.f, h.t);
+      if (h.to) pitch.exponentialRampToValueAtTime(h.to, h.glide ? h.t + h.glide : lane.end);
+      env(g, h.t, h.attack, h.peak, h.decay);
+      g.gain.setValueAtTime(0, lane.end + .001);
+    }
+    for (const lane of lanes) {
+      if (sine) lane.src.start(lane.start);
+      else lane.src.start(lane.start, Math.random() * 1.5);
+      lane.src.stop(lane.end + .002);
+    }
   }
   function panOf(p) { if (!p || !p.m) return 0; const v = p.m.root.getWorldPosition(V3()).project(camera); return clamp(v.x * 0.8, -0.9, 0.9); }
   function binPan() { const v = BIN.root.position.clone().project(camera); return clamp(v.x * 0.8, -0.9, 0.9); }
@@ -6568,8 +6649,24 @@ const SND = (() => {
     for (const s2 of [fj, sn, br, rn]) { s2.start(t0, off); s2.stop(stopAt); }
   }
 
-  // The bin owns its four calls. Only decode a voice when it opens its mouth.
+  // Spread the first four decodes over the walk-in instead of the first shout.
+  // cheerClip is still synchronous if a call is needed before the idle work.
   const cheers = [];
+  let warming = false;
+  function warmCalls() {
+    if (warming || !on || !ctx || !binStage?.calls || !G.rescue) return;
+    const id = binStage.calls.findIndex((_, i) => !cheers[i]);
+    if (id < 0) return;
+    warming = true;
+    const decode = () => {
+      warming = false;
+      if (!G.rescue || !on || inactive()) return;
+      cheerClip(id);
+      warmCalls();
+    };
+    if (window.requestIdleCallback) requestIdleCallback(decode, { timeout: 450 });
+    else setTimeout(decode, 100);
+  }
   function cheerClip(id) {
     if (cheers[id]) return cheers[id];
     const bytes = atob(binStage.calls[id]);
@@ -6603,9 +6700,14 @@ const SND = (() => {
     unlock, init, music: MUSIC,
     get on() { return on; },
     get screamReady() { return !!SCREAM.buf; },
-    toggle() { on = !on; try { localStorage.setItem('bp.sound', on ? 'on' : 'off'); } catch (e) { } if (ctx) master.gain.setTargetAtTime(on ? 0.95 : 0, now(), 0.02); return on; },
-    suspend() { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => { }); },
-    resume() { if (ctx && ctx.state === 'suspended' && !document.hidden) ctx.resume().catch(() => { }); },
+    toggle() {
+      on = !on;
+      try { localStorage.setItem('bp.sound', on ? 'on' : 'off'); } catch (e) { }
+      if (ctx) master.gain.setTargetAtTime(on ? 0.95 : 0, now(), 0.02);
+      if (on) resumeAudio(); else clearRetries();
+      return on;
+    },
+    suspend: suspendAudio, resume: resumeAudio,
     step(p, vol = 1) {
       if (!ready() || !limit('step', 9, 70)) return; const t = now() + Math.random() * 0.012; const g = distGain(p) * vol; if (g < 0.02) return; const pan = panOf(p);
       const f = (2300 + Math.random() * 900) * voice(p);
@@ -6772,8 +6874,17 @@ const SND = (() => {
       if (!ready()) return; const t0 = now();
       noise(t0, 0.3, sec, 0.12, 'lowpass', 560, 380, 0.7, { wet: 0.28, curve: 'lin' });
       noise(t0, 0.2, sec, 0.05, 'bandpass', 1700, 1300, 0.9, { wet: 0.3, curve: 'lin' });
-      for (let s = 0; s < sec - 0.2; s += 0.055) { const f = 650 + Math.random() * 1100; noise(t0 + s + Math.random() * 0.03, 0.012, 0.09, 0.05, 'bandpass', f, f * 0.7, 4, { wet: 0.22, pan: (Math.random() - 0.5) * 0.4 }); }
-      for (let i = 0; i < sec * 7; i++) { const tt = t0 + 0.15 + Math.random() * (sec - 0.35), f = 170 + Math.random() * 230; tone('sine', f * 1.4, f, tt, 0.004, 0.08, 0.08, { glide: 0.06, wet: 0.3 }); }
+      const spray = [], drops = [];
+      for (let s = 0; s < sec - 0.2; s += 0.055) {
+        const f = rand(650, 1750);
+        spray.push({ t:t0+s+rand(0,.03), attack:.012, decay:.09, peak:.05, f, to:f*.7, pan:rand(-.2,.2) });
+      }
+      for (let i = 0; i < sec * 7; i++) {
+        const f = rand(170,400);
+        drops.push({ t:t0+rand(.15,sec-.2), attack:.004, decay:.08, peak:.08, f:f*1.4, to:f, glide:.06 });
+      }
+      scatter(spray, 'bandpass', .22, 4);
+      scatter(drops, 'sine', .3);
     },
     glint() { if (!ready()) return; const t = now(); for (const [f, d, a] of [[2093, 0, 0.04], [3136, 0.06, 0.028], [4186, 0.12, 0.016], [2637, 0.2, 0.02]]) tone('sine', f, f, t + d, 0.002, 1.1, a, { wet: 0.55 }); },
     rise() { if (!ready()) return; const t = now(); noise(t, 0.7, 1.7, 0.13, 'bandpass', 240, 2100, 1.1, { wet: 0.45 }); tone('sine', 98, 196, t, 0.6, 1.7, 0.07, { wet: 0.5, glide: 2.1 }); tone('triangle', 392, 523.25, t + 0.3, 0.5, 1.6, 0.025, { wet: 0.6, glide: 1.8 }); },
@@ -6807,9 +6918,17 @@ const SND = (() => {
       tone('sine', 74, 38, t, 0.008, 0.6, 0.55, { wet: 0.25 }); noise(t, 0.015, 0.45, 0.32, 'lowpass', 1000, 180, 0.9, { wet: 0.25 });
       noise(t + 0.04, 0.35, sec, 0.22, 'lowpass', 460, 300, 0.6, { wet: 0.28, curve: 'lin' });
       noise(t + 0.04, 0.3, sec, 0.07, 'bandpass', 1300, 800, 0.8, { wet: 0.25, curve: 'lin' });
-      for (let i = 0; i < sec * 24; i++) { const tt = t + 0.1 + Math.random() * sec; noise(tt, 0.001, 0.015 + Math.random() * 0.03, 0.06 + Math.random() * 0.12, 'highpass', 2400 + Math.random() * 3200, 0, 0.7, { wet: 0.14, pan: Math.random() - 0.5 }); }
+      const crackles = [];
+      for (let i = 0; i < sec * 24; i++) {
+        crackles.push({ t:t+.1+rand(0,sec), attack:.001, decay:rand(.015,.045), peak:rand(.06,.18), f:rand(2400,5600), pan:rand(-.5,.5) });
+      }
+      scatter(crackles, 'highpass', .14, .7);
     },
-    sizzle() { if (!ready()) return; const t = now(); noise(t, 0.01, 1.4, 0.13, 'highpass', 3000, 6800, 0.7, { wet: 0.2 }); for (let i = 0; i < 18; i++) noise(t + Math.random() * 1.2, 0.001, 0.02, 0.05, 'highpass', 4200, 0, 1, { wet: 0.12 }); },
+    sizzle() {
+      if (!ready()) return; const t = now();
+      noise(t, 0.01, 1.4, 0.13, 'highpass', 3000, 6800, 0.7, { wet: 0.2 });
+      scatter(Array.from({length:18}, () => ({ t:t+rand(0,1.2), attack:.001, decay:.02, peak:.05, f:4200 })), 'highpass', .12);
+    },
     tileLay() { // set down on the dirt: its weight, a ceramic click, grit
       if (!ready()) return; const t = now();
       tone('sine', 150, 68, t, 0.002, 0.3, 0.55, { wet: 0.16 }); noise(t, 0.001, 0.13, 0.32, 'lowpass', 1500, 280, 0.8, { wet: 0.16 });
@@ -6892,10 +7011,13 @@ const SND = (() => {
       oral.gain.setValueAtTime(pk,t0+rise);
       oral.gain.linearRampToValueAtTime(pk*(1+lift),t0+rise+ramp);
       s.connect(lp); lp.connect(oral); out(oral,pan,0.14);
-      s.start(t0); s.stop(t0+dur+1.45);
+      // The game clock slows down below 20 fps. Only the actual mouth crossing
+      // (or the end of the pour in startRise) can release a live vowel.
+      s.start(t0);
       let done=false;
       function under(at=now()){
         if(done)return;done=true;
+        if (!ready()) { s.stop(); s.disconnect(); return; }
         const t=Math.max(t0+0.28,at),end=t+0.96, lead=o.lead||!o.live;
         // Start the dive from the live pitch and level, without restarting the call.
         s.playbackRate.setValueAtTime(v,t);
@@ -6930,8 +7052,22 @@ const SND = (() => {
       [0.8, 0.88, 0.95, 1.02, 1.09, 1.18, 1.27].forEach((r, i) => { if (cry(null, { at: 0.03 + i * 0.06 + Math.random() * 0.1, rate: r * (1 + (Math.random() - 0.5) * 0.03), len: sec * (0.6 + Math.random() * 0.4), vol: 0.06, wet: 0.4, fade: 0.25, fall: 0.68, lp: 1300 + Math.random() * 600, pan: (Math.random() - 0.5) * 0.5 })) ok = true; });
       if (!ok) for (let i = 0; i < 5; i++) shriek(null, { f0: 760 + i * 80, dur: sec * (0.6 + Math.random() * 0.3), vowels: [[0, 'i'], [0.1, 'a'], [sec, 'a']], start: 0.8, top: 1.3, breaks: 2, rough: 0.6, flutter: 70, sub: 0.4, drive: 4, breath: 0.35, vol: 0.006, wet: 0.4, cut: 0.25, catch: false });
     },
-    boil(sec = 1.9) { if (!ready()) return; const t = now(); for (let i = 0; i < sec * 22; i++) { const tt = t + 0.1 + Math.random() * sec, f = 180 + Math.random() * 320; tone('sine', f, f * 1.9, tt, 0.002, 0.05, 0.04, { glide: 0.03, wet: 0.3, lp: 1400 }); } },
-    inside(on) { if (!ctx || !mlp) return; const t = now(); mlp.frequency.setTargetAtTime(on ? 780 : 5200, t, 0.3); if (tinIn) tinIn.gain.setTargetAtTime(on ? 0.2 : 0, t, 0.25); if (vgain) vgain.gain.setTargetAtTime(on ? 0.34 : 0.22, t, 0.3); },
+    boil(sec = 1.9) {
+      if (!ready()) return; const t = now(), pops = [];
+      for (let i = 0; i < sec * 22; i++) {
+        const f = rand(180,500);
+        pops.push({ t:t+.1+rand(0,sec), attack:.002, decay:.05, peak:.04, f, to:f*1.9, glide:.03 });
+      }
+      scatter(pops, 'sine', .3, .7, 1400);
+    },
+    inside(on) {
+      if (!ctx || !mlp) return;
+      if (on) warmCalls();
+      const t = now();
+      mlp.frequency.setTargetAtTime(on ? 780 : 5200, t, 0.3);
+      if (tinIn) tinIn.gain.setTargetAtTime(on ? 0.2 : 0, t, 0.25);
+      if (vgain) vgain.gain.setTargetAtTime(on ? 0.34 : 0.22, t, 0.3);
+    },
     // cutting, up close. 서걱 (sharp scissors), 뜨득 (tearing), and down in the bin: 끼이익, 우득, the grinding, the teeth
     _clicks(t, n, span, fLo, fHi, q, peak, dec, pan, wet = 0.05) { for (let i = 0; i < n; i++) { const tt = t + Math.random() * span; noise(tt, 0.0006, dec * (0.6 + Math.random() * 0.8), peak * (0.5 + Math.random() * 0.6), 'bandpass', fLo + Math.random() * (fHi - fLo), fLo, q, { pan, wet }); } },
     seogeok(p, i = 0) { // 서걱: sharp blades shearing clean through, the last of it giving with a crisp chop
@@ -7304,14 +7440,13 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { SND.suspend(); if (G.mode !== 'title') pauseGame(); }
   else { if (lost) setTimeout(() => { if (lost) showReload(); }, 1500); }
 });
-window.addEventListener('pagehide', () => SND.suspend());
 
 // WebGL context loss
 let lost = false;
 function showReload() { $('#reload').style.display = 'block'; }
 function hideReload() { $('#reload').style.display = 'none'; }
 $('#reload').addEventListener('click', () => location.reload());
-canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; setTimeout(() => { if (lost && !document.hidden) showReload(); }, 3000); });
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; SND.suspend(); setTimeout(() => { if (lost && !document.hidden) showReload(); }, 3000); });
 canvas.addEventListener('webglcontextrestored', () => {
   lost = false; hideReload();
   ENV = buildEnv(); for (const m of [BIN.steel, BIN.steelLid, BIN.innerMat, BIN.sludgeMat, BIN.winMat, ...ENV_USERS, ...(binStage?.ENV_USERS || [])]) { if (m) { m.envMap = ENV; m.needsUpdate = true; } }
@@ -7319,7 +7454,7 @@ canvas.addEventListener('webglcontextrestored', () => {
   scene.traverse(o => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.needsUpdate = true; if (m.map) m.map.needsUpdate = true; }); });
   for (const m of faceCache.values()) { m.needsUpdate = true; if (m.map) m.map.needsUpdate = true; }
   for (const m of fleshCache.values()) { m.needsUpdate = true; if (m.map) m.map.needsUpdate = true; if (m.bumpMap) m.bumpMap.needsUpdate = true; if (m.envMap) m.envMap = ENV; }
-  resize();
+  resize(); SND.resume();
 });
 
 /* ---------- 23. boot + loop ---------- */
