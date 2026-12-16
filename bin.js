@@ -1390,7 +1390,8 @@ function updateFxLines(dt) {
 /* the glaze: a thick stream from up where the light comes in, landing in the middle, spreading out, filling the gaps, then over them */
 const GZ = { SEG: 48, FILL: 1.25, SPEED: 2.5 };
 function glazeStart(R) {
-  const n = R.n, cs = INSET / n, SEG = GZ.SEG;
+  // Keep the trimmed corners on real cell boundaries, even on a 7-wide mould.
+  const n = R.n, cs = INSET / n, SEG = n * Math.ceil(GZ.SEG / n);
   const geo = new THREE.PlaneGeometry(INSET, INSET, SEG, SEG); geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, N = pos.count, out = new Set(R.outside || []);
   const cellIn = (cx, cz) => cx >= 0 && cz >= 0 && cx < n && cz < n && !out.has(cz * n + cx);
@@ -1428,6 +1429,7 @@ function glazeStart(R) {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   Z.surf = BOARD.surf; Z.top = BOARD.moldTop - 0.014; Z.faceY = BOARD.surf + TOP * cs;
   Z.mesh = new THREE.Mesh(geo, GLAZE_MAT); Z.mesh.frustumCulled = false; Z.mesh.visible = false; scene.add(Z.mesh);
+  buildGlazeSides(Z);
   const sg = new THREE.CylinderGeometry(1, 1, 1, 16, 48, true); sg.translate(0, 0.5, 0);
   Z.sBase = Float32Array.from(sg.attributes.position.array); Z.sGeo = sg;
   Z.stream = new THREE.Mesh(sg, GLAZE_STREAM); Z.stream.frustumCulled = false; Z.stream.visible = false; scene.add(Z.stream);
@@ -1454,6 +1456,54 @@ function glazeHeightAt(Z, ta, nz, x, z, tt) {
   return Z.surf + h;
 }
 function glazeAt(Z, x, z) { if (Z.tI < 0) return -1; const nz = 0.5 * Math.sin(x * 2.1 + z * 1.3 + G.rescue.T) + 0.33 * Math.sin(x * 4.7 - z * 3.9 + 1.7) + 0.17 * Math.sin(x * 9.3 + z * 7.1); return glazeHeightAt(Z, glazeArrive(Z, x, z, nz), nz, x, z, Z.tt); }
+// Follow the actual perimeter of the clipped surface, including inside corners.
+// The side shares the exact height of the liquid at every edge sample.
+function buildGlazeSides(Z) {
+  const edges = new Map(), idx = Z.geo.index.array;
+  for (let i=0; i<idx.length; i+=3) {
+    for (let k=0; k<3; k++) {
+      const a = idx[i+k], b = idx[i+(k+1)%3];
+      if (!edges.delete(b*Z.N+a)) edges.set(a*Z.N+b,[a,b]);
+    }
+  }
+  const vertices=[], colors=[], faces=[], links=[], source=Z.geo.attributes.color;
+  const nx = new Float32Array(Z.N), nz = new Float32Array(Z.N);
+  const shade = new THREE.Color(), foot = Z.surf - 0.004;
+  // A small rounded shoulder, then a deeper colour where the glaze meets the wood.
+  for (const [a,b] of edges.values()) {
+    const dx = Z.z[a]-Z.z[b], dz = Z.x[b]-Z.x[a], dr = 1/Math.hypot(dx,dz);
+    for (const i of [a,b]) {
+      nx[i] += dx*dr; nz[i] += dz*dr;
+    }
+  }
+  for (const [a,b] of edges.values()) {
+    const base = vertices.length/3;
+    for (const i of [a,b]) {
+      links.push(i);
+      for (const layer of [0,1,2]) {
+        const bulge = layer===1 ? 0.007/Math.max(1,Math.hypot(nx[i],nz[i])) : 0;
+        vertices.push(Z.x[i]+nx[i]*bulge,foot,Z.z[i]+nz[i]*bulge);
+        shade.fromBufferAttribute(source,i).lerp(GLAZE_DEEP,layer===0 ? 0 : layer===1 ? 0.18 : 0.90);
+        colors.push(shade.r,shade.g,shade.b);
+      }
+    }
+    for (let j=base; j<base+2; j++) faces.push(j+3,j,j+1, j+3,j+1,j+4);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3)); geo.setIndex(faces);
+  const wall = Z.sides = new THREE.Mesh(geo,GLAZE_MAT);
+  wall.frustumCulled = false; Z.mesh.add(wall); Z.edgeLinks = links;
+}
+function fillGlazeSides(Z) {
+  const geo = Z.sides.geometry, v = geo.attributes.position, top = Z.geo.attributes.position;
+  const foot = Z.surf - 0.004;
+  for (let j=0; j<Z.edgeLinks.length; j++) {
+    const h = Math.max(foot,top.getY(Z.edgeLinks[j]));
+    v.setY(3*j,h); v.setY(3*j+1,h-Math.min(0.02,(h-foot)*0.4));
+  }
+  v.needsUpdate=true; geo.computeVertexNormals();
+}
 function glazeHeights(Z, tt) {
   const pos = Z.geo.attributes.position;
   for (let i = 0; i < Z.N; i++) {
@@ -1462,6 +1512,7 @@ function glazeHeights(Z, tt) {
     pos.setY(i, y);
   }
   pos.needsUpdate = true; Z.geo.computeVertexNormals();
+  fillGlazeSides(Z);
 }
 function glazeStream(Z, R, dt) {
   const t = R.t; if (t < Z.t0) { Z.stream.visible = false; return; }
@@ -1498,6 +1549,11 @@ function glazeUpdate(R, dt) {
   glintAim(); GLINT.intensity = 0.2 * smooth(tt / 0.35);
   Z.mound = 0.07 * on * smooth(tt / 0.3); Z.rip = 0.009 * on;
   glazeHeights(Z, tt);
+  // Raised nails and torn card settle beneath the glaze as it thickens.
+  for (const d of BOARD.defects || []) {
+    const h = glazeAt(Z,d.position.x,d.position.z);
+    d.scale.y = 1 - 0.65*smooth((h-Z.surf-0.035)/(Z.top-Z.surf-0.06));
+  }
   // the faces: a flinch as it reaches them, and then they are under it
   for (const F of Z.faces) {
     const p = F.p; if (!p.m || !p.m.face) continue;
@@ -1550,9 +1606,15 @@ function glazeFreezeOut(Z) { // stop everything moving; leave the surface as it 
   for (const B of Z.bubbles) scene.remove(B.m); Z.bubbles.length = 0;
   if (Z.stream) { scene.remove(Z.stream); Z.sGeo.dispose(); Z.stream = null; }
 }
+function disposeGlazeShell(Z) {
+  if (!Z || !Z.mesh) return;
+  if (Z.mesh.parent) Z.mesh.parent.remove(Z.mesh);
+  Z.geo.dispose(); Z.mesh = null;
+  Z.sides.geometry.dispose(); Z.sides = null;
+}
 function glazeDispose(Z) {
   GLINT.intensity = 0; if (!Z) return; glazeFreezeOut(Z);
-  if (Z.mesh) { if (Z.mesh.parent) Z.mesh.parent.remove(Z.mesh); Z.geo.dispose(); Z.mesh = null; }
+  disposeGlazeShell(Z);
   for (const p of Z.pools) if (p.m.parent) p.m.parent.remove(p.m); Z.pools.length = 0;
 }
 
@@ -1819,7 +1881,7 @@ function startRise(R) {
   const grp = new THREE.Group(); scene.add(grp); R.tile = grp;
   for (const q of PUD) if (Math.abs(q.mesh.position.x) < INSET / 2 + 0.4 && Math.abs(q.mesh.position.z) < INSET / 2 + 0.4 && q.mesh.position.y > 0.1) grp.attach(q.mesh); // what was spilt on it goes up with it
   grp.attach(BOARD.group); if (Z.mesh) grp.attach(Z.mesh);
-  for (const p of G.pieces) if (p.pos && p.m) { grp.attach(p.m.root); freezeTowerPiece(p); p.state = 'towerDone'; }
+  for (const p of G.pieces) if (p.pos && p.m) { grp.attach(p.m.root); freezeTowerPiece(p); p.m.root.visible = false; p.state = 'towerDone'; }
   R.rise0 = engine.camCur.target.clone(); R.risePos = engine.camCur.pos.clone(); R.riseFov = engine.camCur.fov;
   R.lookAt = grp.position; SOC.lookAll = grp.position;
   SOC.glowT = 0; SOC.glowK = 0.001; // the lid up there opens to take it
@@ -1855,7 +1917,7 @@ function disposeRising(R) {
   scene.add(BOARD.group); disposeGroup(BOARD.group); BOARD.group.position.set(0, 0, 0); BOARD.group.rotation.set(0, 0, 0);
   BOARD.cellMat = null; BOARD.rails = null; BOARD.defects = [];
   for (const p of G.pieces.slice()) if (p.state === 'towerDone') { disposeModel(p); G.pieces.splice(G.pieces.indexOf(p), 1); }
-  if (R.glz && R.glz.mesh) { if (R.glz.mesh.parent) R.glz.mesh.parent.remove(R.glz.mesh); R.glz.geo.dispose(); R.glz.mesh = null; }
+  disposeGlazeShell(R.glz);
   scene.remove(R.tile); R.tile = null;
 }
 function afterRise(R) {

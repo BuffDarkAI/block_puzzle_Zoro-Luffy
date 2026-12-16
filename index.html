@@ -2296,6 +2296,34 @@ function separation(dt) {
 }
 
 /* ---------- 14. per-frame piece animation ---------- */
+// A long, tilted piece pivots on its lowest foot or corner, not its centre.
+// Work in root-local units: the root only yaws and scales uniformly on the floor.
+function supportRunner(p, flip) {
+  const m = p.m, body = m.body;
+  body.updateMatrix();
+  const e = body.matrix.elements, a = e[1], b = e[5], c = e[9];
+  let ymin = Infinity;
+  const base = b * (b < 0 ? TOP : SLAB.y - SLAB.bevel);
+  for (const [x,z] of p.cells) {
+    const y = base + a*(x-p.w/2+(a<0?1:0)) + c*(z-p.h/2+(c<0?1:0));
+    ymin = Math.min(ymin, y);
+  }
+  // Project each ellipsoid and its limb onto the vertical axis, including the
+  // current swing and squash. This avoids scanning the rendered mesh every tick.
+  for (let i = 0; i < m.legs.length + m.arms.length; i++) {
+    const joint = i < m.legs.length ? m.legs[i] : m.arms[i-m.legs.length];
+    if (!joint.visible) continue;
+    joint.updateMatrix();
+    const q = joint.matrix.elements, limb = joint.children[0], end = joint.children[1];
+    const y = a*q[12] + b*q[13] + c*q[14];
+    const u = a*q[0]+b*q[1]+c*q[2], v = a*q[4]+b*q[5]+c*q[6], w = a*q[8]+b*q[9]+c*q[10];
+    ymin = Math.min(ymin, y + Math.min(0,v*limb.scale.y) - Math.hypot(u*limb.scale.x,w*limb.scale.z),
+      y + v*end.position.y - Math.hypot(u*end.scale.x,v*end.scale.y,w*end.scale.z));
+  }
+  const clearance = 0.003 - ymin;
+  // A tumble already has its own arc. Keep the running bounce and startle hop.
+  body.position.y = Math.max(clearance, body.position.y + (flip ? 0 : Math.max(0,clearance)));
+}
 function animatePiece(p, dt) {
   const m = p.m; if (!m) return; const t = G.time; const body = m.body;
   let lift = 0, surf = 0, by = 0, rx = 0, rz = 0, sy = 1, sxz = 1, armMode = 'rest', legMode = 'idle';
@@ -2443,6 +2471,10 @@ function animatePiece(p, dt) {
   if (PIN) { const pv = _pinV.copy(PIN).multiply(_pinS.set(sxz, sy, sxz)).applyEuler(body.rotation); body.position.set(PIN.x - pv.x + jx * 0.12, PIN.y - pv.y + by, PIN.z - pv.z + jz * 0.12); }
   else body.position.set(jx, by + (p.peelLift || 0), jz);
   poseArms(p, armMode, dt); poseLegs(p, legMode, dt); updateFace(p, dt);
+  if (!G.rescue && (p.state === 'run' || p.state === 'pant' || p.state === 'rack')) {
+    const trip = p.state === 'run' && p.run.trip;
+    supportRunner(p, trip && trip.t >= 0 && trip.t < 0.42);
+  }
   if (p.state !== 'bin' && p.state !== 'drop' && p.state !== 'tower') placeShadow(p, p.state === 'board' ? BOARD.surf : surfAt(p.wp.x, p.wp.z), lift + by * 0.8 + Math.max(0, (p.wp.y || 0) - surfAt(p.wp.x, p.wp.z)));
 }
 function tremOf(p) {
@@ -4348,7 +4380,7 @@ function startCutFx(p, seam) {
 }
 
 // ---- sharp scissors: 서걱, 서걱 ----
-const CLEAN = { open: 0.22, close: 0.31, settle: 0.28 };
+const CLEAN = { open: 0.31, close: 0.45, settle: 0.46 };
 function sciClean(F, dt) {
   const p = F.p, sc = G.cut.sc, S = sciGeom(F, p), st = F.split.st, once = (k, fn) => { if (!F.fired.has(k)) { F.fired.add(k); fn(); } };
   SCI.visible = true; const T0 = 0.34, per = CLEAN.open + CLEAN.close + CLEAN.settle;
@@ -4448,14 +4480,14 @@ function crackMore(p, chance) { // teeth ground so hard they crack, then break
 function tearSteps(F) {
   const p = F.p, j = () => rand(0.9, 1.12);
   return [
-    { d: 0.62, dimple: 0.045, ease: smooth, on: () => { setMood(p, 'strain'); p.contort = 0.7; }, shake: [0.5, 1.2] },
-    { d: 0.2, front: 0.38 * j(), gap: 0.58, dimple: 0.03, ease: easeOut, on: () => { SND.tteudeuk && SND.tteudeuk(0.9); SND.yelp && SND.yelp(p, 0); setMood(p, 'agony', 0.5); p.contort = 1; p.contortHold = G.time + 0.3; tearSplash(F, 6); }, shake: [1.5, 1.2] },
-    { d: 0.55, gap: 0.5, on: () => { SND.moan && SND.moan(p, 1); setMood(p, 'pain'); }, ooze: 5, shake: [1.1, 1] },
-    { d: 0.2, front: 0.72 * j(), gap: 0.82, ease: easeOut, on: () => { SND.tteudeuk && SND.tteudeuk(1.05); SND.yelp && SND.yelp(p, 1); setMood(p, 'agony', 0.5); p.contort = 1; tearSplash(F, 7); }, shake: [1.6, 1.2] },
-    { d: 0.45, gap: 0.76, on: () => { setMood(p, 'strain'); SND.groan && SND.groan(p); }, ooze: 6, shake: [1.2, 1.1] },
-    { d: 0.32, front: 1, gap: 1, rigid: 0.03, ease: easeOut, on: () => { SND.tteudeuk && SND.tteudeuk(1.35, 1); SND.yelp && SND.yelp(p, 2); setMood(p, 'agony', 0.6); p.contort = 1; tearSplash(F, 8); }, shake: [1.7, 1.3] },
-    { d: 0.55, rigid: 0.08, tilt: 0.06, ease: smooth, on: () => { setMood(p, 'strain'); }, ooze: 7, shake: [1.3, 1.4] },
-    { d: 0.42, rigid: 0.2, tilt: 0.1, ease: easeIn, on: () => { SND.stretchCreak && SND.stretchCreak(0.7); }, end: () => { snapAllStrands(F); separate(F); }, shake: [1.6, 1.8] },
+    { d: 0.80, dimple: 0.045, ease: smooth, on: () => { setMood(p, 'strain'); p.contort = 0.7; }, shake: [0.5, 1.2] },
+    { d: 0.25, front: 0.38 * j(), gap: 0.58, dimple: 0.03, ease: easeOut, on: () => { SND.tteudeuk && SND.tteudeuk(0.9); SND.yelp && SND.yelp(p, 0); setMood(p, 'agony', 0.5); p.contort = 1; p.contortHold = G.time + 0.3; tearSplash(F, 6); }, shake: [1.5, 1.2] },
+    { d: 0.76, gap: 0.5, on: () => { SND.moan && SND.moan(p, 1); setMood(p, 'pain'); }, ooze: 5, shake: [1.1, 1] },
+    { d: 0.25, front: 0.72 * j(), gap: 0.82, ease: easeOut, on: () => { SND.tteudeuk && SND.tteudeuk(1.05); SND.yelp && SND.yelp(p, 1); setMood(p, 'agony', 0.5); p.contort = 1; tearSplash(F, 7); }, shake: [1.6, 1.2] },
+    { d: 0.68, gap: 0.76, on: () => { setMood(p, 'strain'); SND.groan && SND.groan(p); }, ooze: 6, shake: [1.2, 1.1] },
+    { d: 0.39, front: 1, gap: 1, rigid: 0.03, ease: easeOut, on: () => { SND.tteudeuk && SND.tteudeuk(1.35, 1); SND.yelp && SND.yelp(p, 2); setMood(p, 'agony', 0.6); p.contort = 1; tearSplash(F, 8); }, shake: [1.7, 1.3] },
+    { d: 0.69, rigid: 0.08, tilt: 0.06, ease: smooth, on: () => { setMood(p, 'strain'); }, ooze: 7, shake: [1.3, 1.4] },
+    { d: 0.53, rigid: 0.2, tilt: 0.1, ease: easeIn, on: () => { SND.stretchCreak && SND.stretchCreak(0.7); }, end: () => { snapAllStrands(F); separate(F); }, shake: [1.6, 1.8] },
   ];
 }
 function tearStepsBin(F) {
@@ -5306,8 +5338,14 @@ const SND = (() => {
   }
   function unlock() { if (!init()) return; if (ctx.state === 'suspended' && !document.hidden && !G.paused) ctx.resume().catch(() => { }); PIANO.load(); SCREAM.load(); }
   const now = () => ctx.currentTime;
-  function out(node, pan = 0, wet = 0.15) {
+  function out(node, pan = 0, wet = 0.15, focus = false) {
     let n = node;
+    if (focus) {
+      // Bring the vowel forward on small speakers without raising its pitch.
+      const eq = ctx.createBiquadFilter(); eq.type = 'peaking';
+      eq.frequency.value = 1450; eq.Q.value = 0.88; eq.gain.value = 2.8;
+      n.connect(eq); n = eq;
+    }
     if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); n.connect(p); n = p; }
     n.connect(bus); if (wet > 0) { const s = ctx.createGain(); s.gain.value = wet; n.connect(s); s.connect(verbIn); }
   }
@@ -5463,7 +5501,7 @@ const SND = (() => {
     for (let i = 0; i < N; i++) curve[i] = Math.max(0.0001, pk * Math.pow(0.5 + 0.5 * Math.cos(Math.PI * i / (N - 1)), 1.5));
     g.gain.setValueCurveAtTime(curve, tf, F);
     if (o.lp) { const lf = ctx.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = o.lp; lf.Q.value = 0.8; src.connect(lf); lf.connect(g); } else src.connect(g);
-    out(g, o.pan ?? pan, o.wet ?? 0.16);
+    out(g, o.pan ?? pan, o.wet ?? 0.16, o.focus);
     src.start(t0, from); src.stop(end + 0.02);
     return true;
   }
@@ -5509,7 +5547,7 @@ const SND = (() => {
     const ss = ctx.createBufferSource(); ss.buffer = noiseBuf; ss.loop = true; const sl = ctx.createBiquadFilter(); sl.type = 'lowpass'; sl.frequency.value = 45; const sg = ctx.createGain(); sg.gain.value = (o.shimmer ?? 0.3) * 1.6; ss.connect(sl); sl.connect(sg); sg.connect(shim.gain);
     const extra = [];
     if (o.trem) { const tl = ctx.createOscillator(); tl.frequency.value = o.trem[0]; const tg = ctx.createGain(); tg.gain.value = o.trem[1]; tl.connect(tg); tg.connect(shim.gain); extra.push(tl); }
-    hp.connect(shim); shim.connect(amp); out(amp, pan, o.wet ?? 0.14);
+    hp.connect(shim); shim.connect(amp); out(amp, pan, o.wet ?? 0.14, o.focus);
     const off = Math.random() * 1.5;
     for (const s of [src, sub, vib, vib2, ...extra]) { s.start(t0); s.stop(end + 0.05); }
     for (const s of [jit, rs, br, ss]) { s.start(t0, off); s.stop(end + 0.05); }
@@ -5522,13 +5560,13 @@ const SND = (() => {
     const f = (p.binFace===0 ? 178 : p.binFace===1 ? 202 : 189) + Math.min(3,n)*5;
     // Keep the grain of the recorded voice behind the lower, breaking open vowel.
     cry(p,{rate:clamp(cryRate(p)*0.55,0.46,0.62),from:rand(0.11,0.23),
-      len:d*0.51, attack:0.04,scoop:0.8,fade:d*0.31,fall:0.68,lp:2150,vol:long?0.058:0.039,wet:0.2});
+      len:d*0.51, attack:0.04,scoop:0.8,fade:d*0.31,fall:0.68,lp:2750,vol:long?0.082:0.060,wet:0.12,focus:true});
     vox(p,{f0:f,dur:d,vary:0.06,fs:0.95,
       pitch:[[0,0.83],[d*0.15,1.27],[d*0.36,1.13],[d*0.46,1.26],[d*0.72,0.95],[d,0.69]],
       vowels:[[0,'eo'],[d*0.13,'a'],[d*0.57,'a'],[d*0.85,'eo'],[d,'eu']],
       env:[[0.04,0.72],[d*0.21,1],[d*0.39,0.75],[d*0.48,0.97],[d*0.72,0.69],[d,0]],
       vib:61,vibHz:5.1,jit:150,rasp:0.83,drive:2.9,breath:0.31,trem:[9,0.19],
-      lp:3100,vol:long?0.031:0.024,wet:0.24});
+      lp:3650,vol:long?0.044:0.038,wet:0.135,focus:true});
   }
   function shriek(p, o) {
     if (!ready()) return;
@@ -6025,7 +6063,19 @@ const SND = (() => {
     },
   };
   const MULT = { step: 1.7, pant: 1.8, skid: 3, trip: 4, bonk: 1.9, hop: 2.2, lift: 2.3, place: 2.3, nope: 0.65, undo: 2.4, complete: 1.35, gasp: 3.2, armed: 4, sensor: 2.2, whoosh: 2.2, thud: 1.6, whimper: 2.6, fanfare: 1.1, ui: 3, lidShut: 2.6, motor: 1.5, snipOpen: 1.6, snip: 1.5, tear: 1.25, rip: 1.5, scream: 2.6, yelp: 2.6, groan: 2.6, moan: 2.6, crunch: 2.3, sob: 2.4, drip: 2.2, knock: 2.5, muffled: 3.2, dive: 2, binLand: 2.2, rise: 1.8, kiln: 2.2, sizzle: 1.6, tileLay: 2.3, heartbeat: 1.5, pour: 2.2, chime: 1.4, lidAbove: 3.2, fallWhoosh: 2.0, spent: 2.0, splat: 1.35, murmur: 2.7, cough: 3, sniff: 2.7, sigh: 3.3, mudBlub: 2.4, binCreak: 1.6, moldKnock: 2, glazeSplat: 2, pourEnd: 2, gulp: 2.4, cheerDrown: 1.7, blop: 1.25, plip: 3.2, screamChorus: 1.8, boil: 1.8, seogeok: 1.6, tteudeuk: 1.6, tteudeukWet: 1.6, fiberPop: 1.8, stretchCreak: 2, rustyCreak: 1.8, dullBite: 1.8, grind: 1.8, slipSqueak: 1.8, wetSquelch: 1.8, toothCrack: 1.8, shardTick: 2, sniffle: 2.4, snotPop: 2.2, sobWail: 2.2 };
-  for (const k of Object.keys(MULT)) { const f = api[k]; api[k] = function (...a) { const prev = VOL; VOL = MULT[k]; try { return f.apply(this, a); } finally { VOL = prev; } }; }
+  // Cut effects share the same transients as the cries. Leave falls, music and the main board alone.
+  const BIN_CUT_MIX = {
+    tteudeukWet:0.54, dullBite:0.55, wetSquelch:0.60, grind:0.68, slipSqueak:0.62, rustyCreak:0.73,
+    fiberPop:0.68, crunch:0.65, toothCrack:0.70, shardTick:0.70, stretchCreak:0.75
+  };
+  for (const k of Object.keys(MULT)) {
+    const f = api[k];
+    api[k] = function (...a) {
+      const prev = VOL;
+      VOL = MULT[k] * (G.rescue && G.cut?.mode === 'anim' ? (BIN_CUT_MIX[k] ?? 1) : 1);
+      try { return f.apply(this, a); } finally { VOL = prev; }
+    };
+  }
   return api;
 })();
 
@@ -6275,7 +6325,7 @@ async function loadBinPreview() {
   if (hash !== '044de0cf8a0a10ab02b62976008e00b126efd69b7d6868283eff4dc5a33f166c') return null;
   await new Promise((resolve,reject) => {
     const script = document.createElement('script');
-    script.src = 'bin.js?v=1';
+    script.src = 'bin.js?v=2';
     script.onload = resolve; script.onerror = reject;
     document.head.appendChild(script);
   });
