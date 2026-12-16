@@ -59,7 +59,7 @@ const blockPuzzleMessages = {
     "rescue.stuck": "이대로는 쓸모를 더 찾아 줄 수 없습니다. 다시 하기를 누르세요.",
     "rescue.samePiece": "같은 블록에서 나온 조각은 하나로 칩니다",
     "rescue.broken": "망가진 칸에는 놓을 수 없습니다",
-    "bin.enter": "쓰레기통 안으로?",
+    "bin.enter": "쓰레기통 안으로",
     "bin.up": "위로 올라가기",
     "bin.replay": "지난 컷신 다시 보기",
     "bin.follow": "전체 연출 보기"
@@ -123,7 +123,7 @@ const blockPuzzleMessages = {
     "rescue.stuck": "このままではもう使い道を増やせません。やり直してください。",
     "rescue.samePiece": "同じブロックの切れ端は1個と数えます",
     "rescue.broken": "壊れたマスには置けません",
-    "bin.enter": "ごみ箱の中へ？",
+    "bin.enter": "ごみ箱の中へ",
     "bin.up": "上に戻る",
     "bin.replay": "前のムービーをもう一度見る",
     "bin.follow": "フルで見る"
@@ -187,7 +187,7 @@ const blockPuzzleMessages = {
     "rescue.stuck": "No more of them can be given a use this way. Tap Restart.",
     "rescue.samePiece": "Pieces of the same block count as one",
     "rescue.broken": "Nothing goes on a broken square",
-    "bin.enter": "Into the bin?",
+    "bin.enter": "Into the bin",
     "bin.up": "Go back up",
     "bin.replay": "Replay last cutscene",
     "bin.follow": "Watch full cutscene"
@@ -251,7 +251,7 @@ const blockPuzzleMessages = {
     "rescue.stuck": "这样已经无法为更多方块找到用处了。请点重玩本关。",
     "rescue.samePiece": "同一方块切出的碎块算作一个",
     "rescue.broken": "坏掉的格子放不了",
-    "bin.enter": "进到垃圾桶里？",
+    "bin.enter": "进入垃圾桶",
     "bin.up": "回到上面",
     "bin.replay": "重看上一段过场动画",
     "bin.follow": "观看完整动画"
@@ -315,7 +315,7 @@ const blockPuzzleMessages = {
     "rescue.stuck": "這樣已經無法為更多方塊找到用處了。請點選重玩本關。",
     "rescue.samePiece": "同一方塊切出的碎塊算作一個",
     "rescue.broken": "壞掉的格子放不了",
-    "bin.enter": "進到垃圾桶裡？",
+    "bin.enter": "進入垃圾桶",
     "bin.up": "回到上面",
     "bin.replay": "重看上一段過場動畫",
     "bin.follow": "觀看完整動畫"

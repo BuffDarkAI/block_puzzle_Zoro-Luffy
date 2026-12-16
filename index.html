@@ -76,11 +76,23 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:10px;
 #saved small{font-size:11px;font-weight:700;color:#b59272}#saved b{font-size:16px}
 #saved[hidden],#count[hidden]{display:none}
 #fade{position:absolute;inset:0;pointer-events:none;opacity:0;background:#8d979d;z-index:2}
-#binAsk{position:absolute;left:50%;top:50%;z-index:3;transform:translate(-50%,-100%) scale(.7);transform-origin:50% 100%;opacity:0;pointer-events:none;border:1.5px solid #ead2b0;background:#fffaf1;color:#8a5a3a;font:inherit;font-weight:800;font-size:14px;line-height:1.12;padding:11px 12px 12px;white-space:nowrap;border-radius:999px;box-shadow:0 2px 0 #ead2b0,0 6px 14px rgba(90,60,30,.14);white-space:nowrap;transition:opacity .14s ease,transform .2s cubic-bezier(.2,1.5,.45,1)}
-#binAsk::after{content:"";position:absolute;left:var(--tip,50%);bottom:-7px;width:10px;height:10px;margin-left:-5px;background:#fffaf1;border-right:1.5px solid #ead2b0;border-bottom:1.5px solid #ead2b0;transform:rotate(45deg)}
-#binAsk.on{opacity:1;transform:translate(-50%,-100%) scale(1);pointer-events:auto}
-#binAsk:not(.on){visibility:hidden}
-#binAsk:active{transform:translate(-50%,-100%) scale(.95)}
+#binAsk{position:absolute;left:50%;top:50%;z-index:3;display:inline-flex;align-items:center;gap:8px;
+  min-height:44px;padding:7px 12px 7px 14px;white-space:nowrap;border-radius:16px;
+  border:2px solid #713417;color:#502004;font-weight:900;font-size:clamp(14px,3.85vw,17px);line-height:1.15;letter-spacing:-.03em;
+  background:linear-gradient(#ffe982,#ffbf22);box-shadow:inset 0 0 0 2px #fff7be,0 4px 0 #973c13,0 7px 10px #58270945;
+  transform:translate(-50%,-100%);transform-origin:var(--tip,50%) 100%;pointer-events:none;visibility:hidden}
+#binAsk::after{content:"";position:absolute;left:var(--tip,50%);bottom:-9px;width:13px;height:13px;margin-left:-7px;
+  background:#ffbf22;border-right:2px solid #713417;border-bottom:2px solid #713417;box-shadow:3px 3px 0 #973c13;transform:rotate(45deg)}
+#binAsk svg{height:1.48em;width:1.48em;flex:none}
+#binAsk.on{pointer-events:auto;visibility:visible}
+#binAsk:focus-visible{outline:3px solid #006679;outline-offset:5px}
+#binAsk:active,#binAsk.pressed{transform:translate(-50%,calc(-100% + 3px));box-shadow:inset 0 0 0 2px #fff7be,0 1px 0 #973c13}
+@keyframes binPop{0%{transform:translate(-50%,calc(-100% + 5px)) scale(1)}68%{transform:translate(-50%,-100%) scale(1.055)}}
+@keyframes binPoint{0%,100%{transform:translateY(-1px)}50%{transform:translateY(2px)}}
+@media(prefers-reduced-motion:no-preference){
+  #binAsk.intro{animation:binPop .36s ease-out}
+  #binAsk.intro svg{animation:binPoint .58s ease-in-out 3}
+}
 #followBtn{position:absolute;right:max(15px,env(safe-area-inset-right));bottom:16px;z-index:4;
   font:inherit;font-size:clamp(15px,2.4vw,18px);font-weight:900;line-height:1.25;letter-spacing:-.025em;
   padding:12px 20px 15px 16px;min-height:53px;max-width:88%;border-radius:17px;
@@ -297,7 +309,7 @@ body.inBin #levelLabel{position:static;transform:none;margin-inline:auto}
 </div></div>
 <button id="reload" data-i18n="reload">화면을 다시 불러오기</button>
 <script src="game-i18n.js?v=2"></script>
-<script src="messages.js?v=8"></script>
+<script src="messages.js?v=9"></script>
 <script>
 const gameText = createGameI18n({
   messages: blockPuzzleMessages,
@@ -1661,7 +1673,6 @@ function buildModel(p, src) {
       const hand = new THREE.Mesh(BALL_GEO, armMat); hand.scale.setScalar(0.15); hand.position.y = 0.57; pivot.add(hand);
       body.add(pivot); return pivot;
     });
-    if (fs && fs.arms.length && fs.arms.every(a => a.grow)) p.armVis = 0; // grown just now: they come out
     if (fs) for (const pu of pupils) underRawEdge(pu);
   }
   // shadow
@@ -2476,7 +2487,8 @@ function tearContacts(F) {
     }
     const pull=smooth(t/0.3)*(1-slip*0.87)*(1-smooth((t-(F.snapped||1e5))/0.12));
     hand.n=sg*(0.132+0.125*slip);
-    hand.u=anchor+F.dir*(0.18+0.126*i+slip*(bin?0.21:0.14));
+    hand.u=F.braceU ? F.braceU[i]-sg*slip*0.095
+      : anchor+F.dir*(0.18+0.126*i+slip*(bin?0.21:0.14));
     hand.s=slip;hand.press=pull;
   }
 }
@@ -2607,6 +2619,7 @@ function newPiece(o) {
   return Object.assign({ id: G.nextId++, pos: null, discarded: false, state: 'rack', wp: V3(), sc: 0.6, heading: 0, seed: Math.random() * 10, mood: 'hope', tmpMood: null, tmpUntil: 0, blinkIn: rand(0.5, 3), look: null, canCut: false, isPart: false, hasFace: true }, o);
 }
 function clearPieces() {
+  clearSelectionHalo();
   for (const p of G.pieces) if (p.state !== 'bin' && p.state !== 'tower' && p.state !== 'towerDone') disposeModel(p);
   G.pieces = []; G.moves = []; G.discarded = 0; G.hold = null; G.selected = null; G.guide = null; hideGuide();
   if (G.cut) { clearCutPreview(); removeStrands(); if (SCI) SCI.visible = false; G.cut = null; }
@@ -3013,7 +3026,7 @@ canvas.addEventListener('pointerdown', e => {
   if (!canInput() || G.hold || (e.button !== undefined && e.button > 0)) return;
   if (G.dropping) return;
   if (G.cut) { cutPointerDown(e); return; }
-  if (binStage && !G.rescue && G.mode === 'play' && binTapped(e.clientX, e.clientY)) { if (G.selected) deselect(); showBinAsk(); return; }
+  if (binStage && binStage.beginBinTap(e)) return;
   if (binStage) hideBinAsk();
   const p = pickPiece(e.clientX, e.clientY);
   if (!p) {
@@ -3235,6 +3248,10 @@ function showGhost(p, at, ok) {
 }
 function hideGhost(p) { if (p.m && p.m.ghost) { disposeGhost(p); } }
 let guideObjs = null, selHalo = null;
+function clearSelectionHalo() {
+  if (!selHalo) return;
+  dropMesh(selHalo); selHalo = null;
+}
 function haloMesh(p, color, op) {
   const sg = new THREE.ShapeGeometry(p.shape, 5); sg.rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false }));
@@ -3333,7 +3350,7 @@ function updateGuide() {
   if (guideObjs && G.guide) { updateGuideObjs(t); if (!G.guide) return; }
   const sel = G.selected && G.selected.m && G.mode === 'play' ? G.selected : null;
   if (sel && (!selHalo || selHalo.userData.p !== sel)) { dropMesh(selHalo); selHalo = haloMesh(sel, 0xffffff, 0.9); selHalo.userData.p = sel; }
-  if (!sel && selHalo) { dropMesh(selHalo); selHalo = null; }
+  if (!sel) clearSelectionHalo();
   if (selHalo) placeHalo(selHalo, sel, 1.14 + Math.sin(t * 8) * 0.03);
 }
 
@@ -3814,7 +3831,7 @@ function separate(F, gentle) {
       if (gentle) { setMood(q, 'pain'); setMood(q, 'agony', 0.6); q.contort = 1; q.contortHold = G.time + 0.5; }
       else { setMood(q, 'pain'); setMood(q, 'agony', 1.05); q.contort = 1; q.contortHold = G.time + 0.8; }
     }
-    if(gentle&&q.hasFace)q.grip=[V3(),V3()];
+    if(gentle&&q.m.arms.length)q.grip=[V3(),V3()];
   }
   if(gentle)moveGrips(F);
   const fq = mainPart(parts);
@@ -5073,6 +5090,12 @@ function startCutFx(p, seam) {
   } else {
     setMood(p, 'strain'); p.contort = 0.4; if (F.kind === 'tear') SND.tear(TEAR.a1); SND.groan(p);
     p.grip = [V3(),V3()];
+    // Across a face, reaching both hands for the starting corner stretches
+    // one arm along the seam. Brace the two lips near their own shoulders.
+    if (seam.axis==='h' && F.split.faces?.filter(f=>f?.feats).length>1) {
+      const {cx,w}=p.face, run=runs.find(r=>cx>=r.u0 && cx<=r.u1);
+      if (run) F.braceU=[-1,1].map(s=>clamp(cx+s*w*0.36,run.u0+0.16,run.u1-0.16));
+    }
     p.fxArms = 'grip';
     if (F.kind === 'tear') return;
     F.steps = tearStepsBin(F); F.stepI = -1;
@@ -5175,6 +5198,7 @@ function sciRusty(F, dt) {
     const e=i ? 0.24*smooth(phase/0.28)+0.76*smoother((phase-0.48)/0.46) : smoother(phase), pPrev = i ? (i - 1) * b - S.reach(S.openMax * 0.9) : pv0;
     open = lerp(i ? (F.endOpen ?? 0.2) : S.openMax * 0.9, S.openMax * 0.9, e); pv = lerp(pPrev, pv0, e); F.trem = 0.75;
     if (i) once('creak' + i, () => SND.rustyCreak && SND.rustyCreak(0.7 + Math.random() * 0.4));
+    if (i) once('breath' + i, () => SND.binBreath(p,i));
   } else if (tau < tC) { // closes on it, and it does not cut: it presses the block down and squeezes it
     const e = (tau - tP) / RUSTY_T.press; open = lerp(S.openMax * 0.9, oTouch, smooth(e)); pinch = 0.094 * smooth((e - 0.35) / 0.65); jit = 0.6; F.trem = 0.95;
     once('press' + i, () => { setMood(p, 'strain'); p.contort = Math.max(p.contort || 0, 0.8); });
@@ -5306,17 +5330,17 @@ function tearStepsBin(F) {
     { d: r(0.5, 0.7), on: () => { SND.sobWail ? SND.sobWail(p, 1) : SND.sob && SND.sob(p, 1.2); }, shake: [0.9, 0.9] },
     { d: 0.26, front: f2, gap: 0.55, ease: easeOut, on: () => { SND.tteudeukWet && SND.tteudeukWet(0.9); SND.yelp && SND.yelp(p, 0); setMood(p, 'agony', 0.5); p.contort = 1; tearSplash(F, 7); }, shake: [1.6, 1.2] },
     { d: 0.4, gap: 0.42, ease: smooth, on: () => { SND.moan && SND.moan(p, 1.1); setMood(p, 'pain'); }, ooze: 6, shake: [1.1, 1] },
-    { d: r(0.5, 0.7), on: () => { SND.sniffle && SND.sniffle(p); }, ooze: 5, shake: [1, 1] },
+    { d: r(0.5, 0.7), on: () => { SND.sniffle && SND.sniffle(p); SND.binBreath(p,1); }, ooze: 5, shake: [1, 1] },
     { d: r(1.0, 1.3), front: f3, gap: 0.7, creep: 4 + ((Math.random() * 3) | 0), on: () => { setMood(p, 'strain'); SND.groan && SND.groan(p); crackMore(p, 0.7); }, ooze: 7, shake: [1.3, 1.4] }, // creeps: it gives a bit at a time
     { d: r(0.4, 0.55), on: () => { setMood(p, 'pain'); SND.sobWail ? SND.sobWail(p, 1.1) : SND.sob && SND.sob(p, 1.3); }, ooze: 6, shake: [1.1, 1] },
     { d: 0.3, front: f4, gap: 1, ease: easeOut, on: () => { SND.tteudeukWet && SND.tteudeukWet(1.35, 1); SND.yelp && SND.yelp(p, 2); setMood(p, 'agony', 0.7); p.contort = 1; p.contortHold = G.time + 0.5; tearSplash(F, 10); crackMore(p, 0.8); }, shake: [1.8, 1.3] },
     { d: r(0.35, 0.5), gap: 0.94, on: () => { SND.moan && SND.moan(p, 1.2); }, ooze: 8, shake: [1.3, 1.1] },
-    { d: 0.42, front: 1, rigid: 0.05, gap: 1, ease: easeOut, on: () => { SND.tteudeukWet && SND.tteudeukWet(1); setMood(p, 'strain'); tearSplash(F, 6); }, shake: [1.6, 1.3] },
+    { d: 0.42, front: 1, rigid: 0.05, gap: 1, ease: easeOut, on: () => { SND.binBreath(p,2); SND.tteudeukWet && SND.tteudeukWet(1); setMood(p, 'strain'); tearSplash(F, 6); }, shake: [1.6, 1.3] },
     { d: 0.57, rigid: 0.17, tilt: 0.09, ease: easeIn, on: () => { SND.stretchCreak(1.1); SND.groan(p); }, ooze: 8, shake: [1.3, 1.65] },
     { d: 0.18, rigid: 0.035, tilt: 0.01, gap: 0.65, ease: easeOut, on: () => {
       SND.yelp(p,3); SND.tteudeukWet(0.72); p.fxBy = -0.08; setMood(p,'agony',0.4); p.contort = 1;
     }, shake: [2,0.65] },
-    { d: 1.03, on: () => { SND.sobWail(p,1.3); setMood(p,'pain'); }, ooze: 7, shake: [0.85,0.35] },
+    { d: 1.03, on: () => { SND.sobWail(p,1.3); SND.binBreath(p,3,0.37); setMood(p,'pain'); }, ooze: 7, shake: [0.85,0.35] },
     { d: 0.68, rigid: 0.13, tilt: 0.06, gap: 1, ease: smooth, on: () => {
       SND.stretchCreak(1.15); SND.groan(p); setMood(p,'strain'); p.contortHold = G.time+0.95; p.contort = 1;
     }, ooze: 8, shake: [0.6,1.75] },
@@ -5625,7 +5649,7 @@ function updateShards(dt) {
    the top of the block itself, mapped with the face picture where the face was. It is the same skin, so when the block tears the
    face tears with it, along the same ragged line, and it never moves off the cut. Afterwards each piece keeps the part of the face
    that was on it, where it was. Every piece left with an eye or its mouth is still alive: it still makes faces, looks about,
-   cries, has its legs, and the arms that were on its side of the cut (a piece that had none grows a pair). */
+   cries, has its legs, and only the original arms attached to its side of the cut. */
 
 // The face picture only shows its middle 256 x 192. Clear what is drawn around that, so a face mapped onto a whole slab (which
 // reaches past the picture on every side) shows nothing outside it.
@@ -5705,11 +5729,7 @@ function tornFaces(fr, parts, srcW, srcH) {
     const sp = specs[i], [ox, oz] = offs[i], [x, z] = intoPart(sp.keys, sp.pt, ax - ox, az - oz, 0.13);
     sp.arms.push({ s, x, z, from: moved || Math.hypot(x - (ax - ox), z - (az - oz)) > 0.01 ? [ax - ox, az - oz] : null });
   }
-  specs.forEach((sp, i) => { // alive but left with no arms: it grows a pair, beside what it has of the face
-    if (!sp || !alive[i] || sp.arms.length) return;
-    const q = fpx(sp.mid[0], sp.mid[1]), zr = sp.cz + q[1] * sp.w;
-    for (const s of [-1, 1]) { const [x, z] = intoPart(sp.keys, sp.pt, sp.cx + s * (sp.w * 0.5 + 0.02), zr, 0.3); sp.arms.push({ s, x, z, grow: true }); } // well in from the wound
-  });
+  // A second living face can still react without inheriting a shoulder.
   return specs;
 }
 // what a block kept in the bin or on the tower, or made up for the bin, has of its face. r: its record; pt: the piece it is
@@ -5801,8 +5821,8 @@ function splitFace(p, S) {
     pu.g.userData.ride = rideOn(S, h, ep.x, ep.z);
   });
   m.arms.forEach(a => {
-    const s = a.userData.s, k = faces.findIndex(f => f && f.arms.some(q => q.s === s && !q.grow)); if (k < 0) return;
-    const h = S.halves[k], q = faces[k].arms.find(q => q.s === s && !q.grow), b = a.userData.base, to = V3(q.x, b.y, q.z);
+    const s = a.userData.s, k = faces.findIndex(f => f && f.arms.some(q => q.s === s)); if (k < 0) return;
+    const h = S.halves[k], q = faces[k].arms.find(q => q.s === s), b = a.userData.base, to = V3(q.x, b.y, q.z);
     const from = V3(b.x - h.ox, b.y, b.z - h.oz); // from where it was on the whole block over to its place on this half, if that is somewhere else
     h.mesh.add(a); a.userData.base = from.clone(); a.position.copy(from); a.userData.h = h; a.userData.ride = rideOn(S, h, q.x, q.z);
     if (from.distanceTo(to) > 0.004) a.userData.mv = { t: 0, dur: 0.32, from, to }; else a.userData.base.copy(to);
@@ -6102,7 +6122,10 @@ function updateGore(F) {
 function updateGame(dt) {
   G.time += dt; G.modeT += dt;
   if (binStage) binWorldTick(dt);
-  if (BINW?.entering || (G.rescue && G.rescue.phase !== 'play')) { updateRescue(dt); return; }
+  if (BINW?.entering || (G.rescue && G.rescue.phase !== 'play')) {
+    // Selection is a separate scene mesh. These frames bypass updateGuide.
+    clearSelectionHalo(); updateRescue(dt); return;
+  }
   if (G.restartQueued && G.mode !== 'intro' && !G.cut) beginRestartSweep();
   if (G.mode === 'restart') {
     updateRestartSweep(dt); updateBin(dt); updateParticles(dt);
@@ -6392,6 +6415,47 @@ const SND = (() => {
   }
 
   /* --- a shriek: high, strained, rough (fast flutter in loudness and pitch), voice cracking, cut off hard --- */
+  // Short, uneven breaths during the rests. A noisy onset, then a few
+  // irregular vocal pulses through an open vowel before the throat catches.
+  const gasps = [];
+  function makeGasp(i) {
+    const sr = 22050, r = rngFrom(7861 + i*53);
+    const buf = ctx.createBuffer(1, Math.floor(sr*[0.215,0.153,0.237,0.167,0.198][i]), sr);
+    const a = buf.getChannelData(0), f = 178 + 46*r(), width = 0.92 + 0.14*r();
+    function formant(hz,bw) {
+      const k = Math.exp(-Math.PI*bw/sr), c = 2*k*Math.cos(TAU*hz*width/sr);
+      let y = 0, prev = 0;
+      return x => { const v = (1-k)*x+c*y-k*k*prev; prev=y; return y=v; };
+    }
+    const low=formant(670,170), mid=formant(1160,230), high=formant(2520,410), hiss=formant(3720,640);
+    const body = i%2 ? 0.72 : 1.06;
+    let phase=0, rate=1, amp=1, peak=0;
+    for (let j=0;j<a.length;j++) {
+      const u=j/a.length, puff=smooth(u/0.16)*(1-0.52*u)*smooth((1-u)/0.18);
+      phase+=f*rate*(1+0.21*Math.sin(5*u)-0.24*u)/sr;
+      if (phase>=1) { phase-=1; rate=0.87+0.24*r(); amp=0.4+0.6*r(); }
+      const glottis=phase<0.44 ? Math.sin(TAU*phase/0.44) : 0;
+      const air=(r()*2-1)*(1.08-0.45*u+0.20*glottis);
+      const x=air+body*amp*glottis*smooth((u-0.18)/0.24)*smooth((0.91-u)/0.15);
+      a[j]=puff*(low(x)+1.1*mid(x)+0.88*high(air)+0.65*hiss(air));
+      peak=Math.max(peak,Math.abs(a[j]));
+    }
+    for (let j=0;j<a.length;j++) a[j]=Math.tanh(1.52*a[j]/peak);
+    return buf;
+  }
+  function binBreath(p, n, delay=0) {
+    if (!G.rescue || G.cut?.mode!=='anim' || !ready()) return;
+    const rhythm = [[0,0.23,0.41],[0,0.189,0.361],[0,0.244],[0,0.154,0.427],[0,0.156,0.332,0.553]][n%5];
+    const pan=panOf(p), t=now()+delay, voice=clamp(p.binFace??2,0,2)|0;
+    rhythm.forEach((at,j)=>{
+      const i=(voice+3*n+j)%5;
+      const src=ctx.createBufferSource(), g=ctx.createGain();
+      src.buffer=gasps[i] || (gasps[i]=makeGasp(i));
+      src.playbackRate.value=(0.965+0.034*voice)*[1,1.16,1.025,0.89][j];
+      g.gain.value=[0.277,0.208,0.251,0.184][j]; src.connect(g); out(g,pan,0.075,true);
+      src.start(t+at);
+    });
+  }
   function lowWail(p, long, n=0) {
     if (!ready()) return;
     const d=long ? 1.68 : rand(0.38,0.47);
@@ -6576,6 +6640,7 @@ const SND = (() => {
       tone('sine', 190, 70, t + 0.02, 0.004, 0.2, 0.26, { wet: 0.05 });
       splash(t + 0.05, 0.9);
     },
+    binBreath,
     scream(p, how) { // 꺄아아아아… — the recording, whole or shorter, dying away at the end; the synth shriek only if it failed to load
       if (G.rescue) return lowWail(p,true);
       const r = cryRate(p) * (1 + (Math.random() - 0.5) * 0.04), whole = how ? how === 'whole' : Math.random() < 0.6;
@@ -7185,7 +7250,7 @@ async function loadBinPreview() {
   if (hash !== '044de0cf8a0a10ab02b62976008e00b126efd69b7d6868283eff4dc5a33f166c') return null;
   await new Promise((resolve,reject) => {
     const script = document.createElement('script');
-    script.src = 'bin.js?v=7';
+    script.src = 'bin.js?v=8';
     script.onload = resolve; script.onerror = reject;
     document.head.appendChild(script);
   });
