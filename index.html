@@ -3024,27 +3024,212 @@ function seamRuns(p, seam) { // stretches of the seam where the block is actuall
 }
 // the cut itself: scissors or the block tearing itself apart
 let SCI = null;
-// what the blades pick up stays on them: fresh juice on this cut, dried dark from earlier ones
-const SMEAR = { list: [], canvas: makeCanvas(256, 128), tex: null };
-SMEAR.tex = new THREE.CanvasTexture(SMEAR.canvas); SMEAR.tex.repeat.set(1 / 1.06, 2); SMEAR.tex.offset.set(0.06 / 1.06, 0.5); // blade outline coords → texture
+// Use blade coordinates for both pairs, independent of the UVs on the steel.
+// The two halves share one atlas. Keep a snapshot underneath the growing patch.
+const SMEAR = { list: [], canvas: makeCanvas(384,192), under: makeCanvas(384,192) };
+SMEAR.tex = new THREE.CanvasTexture(SMEAR.canvas);
+SMEAR.tex.anisotropy = Math.min(4,MAX_ANISO);
+function bladeCoat(bg, material, side) {
+  const g = bg.clone(), pos = g.attributes.position, uv = g.attributes.uv;
+  for (let i=0;i<pos.count;i++) {
+    // Do not stretch flecks across the blunt spine of the extrusion.
+    const spine=g.attributes.normal.getZ(i)*side < -0.7;
+    uv.setXY(i,(pos.getX(i)+0.06)/1.06,spine?0:0.5-pos.getZ(i)*2);
+  }
+  const m = new THREE.Mesh(g,material); m.renderOrder = 3; return m;
+}
+// A pressure mark starts at the nip. Uneven pools join up, then wick out
+// towards the back of the blade. Regenerate the same islands as they dry.
+function paintPickup(sm, fill, rusty) {
+  const c=SMEAR.canvas.getContext('2d'), W=SMEAR.canvas.width, r=rngFrom(sm.s);
+  const age=G.clock-sm.ld, fresh=age<1;
+  const ink=fresh?juiceColor(sm.ci):stainColor(sm.ci).lerp(new THREE.Color(0x54302a),0.38);
+  const shade=k=>'#'+ink.clone().multiplyScalar(k).getHexString();
+  const base=shade(0.82), rim=shade(0.46), glow=shade(1.26);
+  const dab=(x,y,rx,ry,a,color,opacity)=>{
+    if (rx<0.0006 || ry<0.0006) return;
+    c.fillStyle=color; c.globalAlpha=opacity; c.beginPath(); c.ellipse(x,y,rx,ry,a,0,TAU); c.fill();
+  };
+  for (const dir of [-1,1]) {
+    c.save();
+    c.setTransform(W/1.06,0,0,dir*W,0.06*W/1.06,W/4);
+    c.beginPath(); c.rect(0,0,1,0.24); c.clip();
+    const start=0.16+0.16*r(), end=0.77+0.2*r(), peak=0.4+0.32*r();
+    const wave=TAU*r(), bulk=(rusty?1.22:1)*(fresh?1:0.64);
+    const alpha=fresh?0.95:0.42/(1+0.22*age);
+    // Variable pressure along the contact patch. Preserve little islands of metal.
+    for (let j=0;j<13;j++) {
+      const t=(j+0.45*r())/13, x=lerp(start,end,t);
+      const f=smooth((fill-0.63*t)/0.37), lobe=Math.pow(Math.cos(t*7+wave),2);
+      const width=(0.027+0.046*lobe+0.041*r())*bulk*f*(1.2-0.5*t);
+      const y=0.006+0.02*r()+0.013*t, rx=(0.034+0.026*r())*f;
+      const a=(r()-0.5)*0.93;
+      dab(x,y,rx,width*0.63,a,rim,alpha*0.59);
+      dab(x,y,rx*0.95,width*0.52,a,base,alpha);
+    }
+    // A squeezed-out pool and offset beads. Their positions stay fixed while they spread.
+    for (let j=0;j<21;j++) {
+      const x=j===0?peak:start-0.065+(end-start+0.12)*r();
+      const f=smooth((fill-0.56*clamp((x-start)/(end-start)))/0.39);
+      const y=j===0?0.049:r()*0.145;
+      const ry=(j===0?0.049:0.0035+0.021*r()**2)*bulk*f;
+      const rx=ry*(j===0?1.36:0.75+r()), a=r()*0.64-0.32;
+      dab(x,y,rx,ry,a,rim,alpha*0.93);
+      dab(x,y,rx*0.92,ry*0.87,a,base,alpha);
+      if (fresh && ry>0.01) {
+        dab(x-0.16*rx,y+0.24*ry,rx*0.68,ry*0.46,a,glow,0.75);
+        dab(x-0.29*rx,y+0.58*ry,rx*0.32,ry*0.135,a,'#fff7ed',0.82);
+      }
+    }
+    c.restore();
+  }
+}
 function drawSmears() {
-  const c = SMEAR.canvas.getContext('2d'), w = 256, h = 128; c.clearRect(0, 0, w, h); c.lineCap = 'round';
-  for (const sm of SMEAR.list) {
-    const r = rngFrom(sm.s), fresh = G.clock - sm.ld < 1, col = fresh ? fleshColors(sm.ci).juice.clone().multiplyScalar(0.9) : stainColor(sm.ci), hex = '#' + col.getHexString();
-    c.strokeStyle = c.fillStyle = hex;
-    for (const side of [-1, 1]) { // the edge of each blade is at the middle row of the texture
-      c.globalAlpha = fresh ? 0.9 : 0.72;
-      const x0 = 44 + r() * 80, len = 40 + r() * 120, y0 = 64 + side * (2.5 + r() * 9);
-      c.lineWidth = 3 + r() * 6; c.beginPath(); c.moveTo(x0, y0); c.bezierCurveTo(x0 + len * 0.3, y0 + side * r() * 5, x0 + len * 0.7, y0 + side * r() * 4, Math.min(238, x0 + len), y0 + side * r() * 7); c.stroke();
-      c.globalAlpha *= 0.7;
-      for (let i = 0; i < 3; i++) { const yy = y0 + side * (2 + r() * 10), xs = x0 + r() * len * 0.5; c.lineWidth = 0.8 + r() * 1.6; c.beginPath(); c.moveTo(xs, yy); c.lineTo(Math.min(238, xs + 15 + r() * 60), yy + side * r() * 3); c.stroke(); }
-      for (let i = 0; i < 3; i++) { const x = x0 + r() * len, y = 64 + side * (2 + r() * 20), rr = 1.4 + r() * 3.2; c.beginPath(); c.arc(Math.min(238, x), y, rr, 0, TAU); c.fill(); }
+  const cv=SMEAR.canvas;
+  cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
+  for (const sm of SMEAR.list) paintPickup(sm,1,!!G.rescue);
+  SMEAR.tex.needsUpdate=true;
+}
+function addSmear(ci,mark) {
+  SMEAR.list.push(mark || {ci,s:Math.floor(Math.random()*1e9),ld:G.clock});
+  if (SMEAR.list.length>28) SMEAR.list.shift();
+  drawSmears(); if (!G.rescue) saveSmears();
+}
+function wetContact(F,i,pressure) {
+  if (!F.wet || F.wet.i!==i) {
+    const cv=SMEAR.under, c=cv.getContext('2d');
+    c.clearRect(0,0,cv.width,cv.height); c.drawImage(SMEAR.canvas,0,0);
+    const s=hash32((F.p.texSeed||1)+G.clock*307+i*37+Math.floor(G.time*97))|0;
+    F.wet={i,mark:{ci:F.color,s,ld:G.clock},rusty:F.kind==='rusty',start:F.t,from:0,to:0,at:F.t,amount:0,step:0};
+  }
+  const w=F.wet;
+  if (pressure<=w.to) return;
+  w.from=w.amount; w.to=pressure; w.at=F.t;
+  if (pressure===1) {
+    w.amount=1; w.sealed=F.t; addSmear(F.color,w.mark);
+  }
+}
+function spreadPickup(F,w) {
+  if (w.sealed) return;
+  w.amount=lerp(w.from,w.to,easeOut(clamp((F.t-w.at+0.02)/(w.rusty?0.18:0.15))));
+  const step=Math.round(w.amount*20); if (step===w.step) return;
+  w.step=step;
+  const cv=SMEAR.canvas, c=cv.getContext('2d');
+  c.clearRect(0,0,cv.width,cv.height); c.drawImage(SMEAR.under,0,0);
+  paintPickup(w.mark,w.amount,w.rusty); SMEAR.tex.needsUpdate=true;
+}
+// Reusable, in the scissors' local frame. A film between the edges narrows
+// at the neck, parts, and pulls back to a bead on each side.
+function bladeJuiceRig(tool) {
+  const mat=new THREE.MeshStandardMaterial({roughness:0.13,metalness:0.03,envMap:ENV,envMapIntensity:0.53,side:THREE.DoubleSide});
+  const beads=new THREE.InstancedMesh(new THREE.SphereGeometry(1,12,9),mat,24);
+  beads.instanceMatrix.setUsage(THREE.DynamicDrawUsage); beads.frustumCulled=false;
+  const tube=new THREE.BufferGeometry(), N=7, rings=8, stride=(rings+1)*N;
+  const attr=new THREE.BufferAttribute(new Float32Array(6*stride*3),3).setUsage(THREE.DynamicDrawUsage);
+  const idx=[];
+  for (let n=0;n<6;n++) for(let j=0;j<rings;j++) for(let k=0;k<N;k++){
+    const a=n*stride+j*N+k,b=n*stride+j*N+(k+1)%N;
+    idx.push(a,b,a+N,b,b+N,a+N);
+  }
+  tube.setAttribute('position',attr); tube.setIndex(idx);
+  const film=new THREE.Mesh(tube,mat); film.frustumCulled=false;
+  tool.add(beads,film);
+  const point=V3(), matrix=new THREE.Matrix4(), q=new THREE.Quaternion(), size=V3(), down=V3(), axis=V3(0,1,0);
+  const a=V3(), b=V3(), end=V3(), tip=V3(), world=V3(), inv=new THREE.Quaternion();
+  let count=0,tails=0;
+  function bead(p,r,stretch=1){
+    if (r<0.001) return;
+    matrix.compose(p,q,size.set(r,r*stretch,r)); beads.setMatrixAt(count++,matrix);
+  }
+  function thread(from,to,r,neck,bow) {
+    const base=tails++*stride;
+    for (let i=0;i<=rings;i++) {
+      const t=i/rings;
+      point.lerpVectors(from,to,t).addScaledVector(down,bow*t*(2-t));
+      const width=r*(0.46+0.54*(1-t)**4)*(1-(1-neck)*t*t);
+      for(let k=0;k<N;k++){
+        const w=k*TAU/N;
+        attr.setXYZ(base+i*N+k,point.x+Math.cos(w)*width,point.y+Math.sin(w)*width,point.z);
+      }
     }
   }
-  c.globalAlpha = 1; c.clearRect(0, 0, w, 3); c.clearRect(0, h - 3, w, 3); c.clearRect(0, 0, 3, h); c.clearRect(w - 3, 0, 3, h); // clean border for the clamped edges
-  SMEAR.tex.needsUpdate = true;
+  function anchor(v,h,x,z) {
+    const side=h?1:-1;
+    return v.set(x,side*(tool===SCI_R?0.018:0.014),side*(0.012*x+z)).applyMatrix4(tool.userData.halves[h].matrix);
+  }
+  function reset(){ beads.visible=film.visible=false; }
+  reset();
+  function update(F,w) {
+    const rusty=w.rusty, t=F.t-w.start, s=w.mark.s, strength=w.amount;
+    const thick=rusty?1.27:1, last=w.i===F.nSnip-1;
+    count=tails=0;
+    mat.color.copy(juiceColor(F.color)).multiplyScalar(0.86);
+    down.set(0,-1,0).applyQuaternion(inv.copy(tool.quaternion).conjugate());
+    down.y*=Math.sign(tool.scale.y); q.setFromUnitVectors(axis,down);
+    for (const h of tool.userData.halves) h.updateMatrix();
+    const age=w.open==null ? -1 : F.t-w.open;
+    const release=(last?0.26:rusty?0.225:0.18)+0.012*((s&7)/3.5-1);
+    const settle=last?1:1-0.77*smooth((age-release)/0.13);
+    // Small pools ride with each edge, even when the contact point is hidden.
+    for (let h=0;h<2;h++) for (let j=0;j<4;j++) {
+      const k=(s>>>(j*5+h*2))&31;
+      const x=0.265+0.152*j+0.085*k/31;
+      const r=settle*thick*(0.012+0.016*(k%9)/8)*smooth((strength-j*0.12)*1.65);
+      bead(anchor(point,h,x,rusty?0.035:0.013),r,1+0.17*Math.sin(t*7+k));
+    }
+    if (w.sealed && age>=0 && age<release+0.16) {
+      for (let j=0; j<(rusty?3:2); j++) {
+        const x=0.43+0.25*j-(rusty?j*0.077:0)+0.074*((s>>>(j*4))&15)/15;
+        const z=rusty?0.029:0.002;
+        anchor(a,1,x,z); anchor(b,0,x+0.018,z);
+        const splitAt=release-(j===0?0.049:j===2?0.019:0);
+        const pull=smooth(age/splitAt), recoil=easeOut(clamp((age-splitAt)/(rusty?0.125:0.088)));
+        const rad=thick*(j===1?0.031:0.022)*(1-0.33*pull);
+        const sag=(rusty?0.055:0.034)*(1-recoil);
+        const neck=0.97-0.85*pull+recoil*0.57;
+        if(recoil>=1)continue;
+        for(const upper of [true,false]){
+          const source=upper?a:b;
+          end.lerpVectors(a,b,0.45+0.06*j).lerp(source,recoil);
+          thread(source,end,rad,neck,sag);
+          end.addScaledVector(down,sag);
+          bead(end,rad*1.08*Math.sin(Math.PI*recoil),1.22);
+        }
+      }
+    }
+    // The upper tip keeps its drop through the hesitation. Detach only
+    // after the blades reopen; from here the normal world-space fluid takes over.
+    if (w.sealed && !w.dropped) {
+      const amount=smooth((F.t-w.sealed)/0.32), k=smooth(age/(release+0.03));
+      const slide=smooth((F.t-w.sealed)/(rusty?0.66:0.54));
+      const x=lerp(0.733, rusty?0.886:0.94, slide);
+      anchor(tip,1,x,rusty?0.022:0.009);
+      const rad=thick*(last?0.038:0.03)*amount;
+      point.copy(tip).addScaledVector(down,rad*(0.56+1.72*k));
+      end.lerpVectors(tip,point,0.45);
+      bead(end,rad*(0.71-0.31*k),1.1+2.35*k);
+      bead(point,rad*(1-0.14*k),1+0.48*k);
+      if (age>=release+0.02) {
+        w.dropped=true;
+        tool.localToWorld(world.copy(point));
+        juiceDrop(world.clone(),F.color,V3(0,-0.83,0),rad*Math.abs(tool.scale.x)/0.41);
+      }
+    }
+    beads.visible=count>0; beads.count=count; beads.instanceMatrix.needsUpdate=true;
+    film.visible=tails>0;
+    if (tails) {
+      attr.needsUpdate=true; tube.setDrawRange(0,tails*rings*N*6); tube.computeVertexNormals();
+    }
+  }
+  return {reset,update};
 }
-function addSmear(ci) { SMEAR.list.push({ ci, s: (Math.random() * 1e9) | 0, ld: G.clock }); while (SMEAR.list.length > 28) SMEAR.list.shift(); drawSmears(); if (!G.rescue) saveSmears(); }
+function updateBladeJuice() {
+  const F=G.cut?.fx, w=F?.wet;
+  if (!w || F.done || !SCI?.visible) return;
+  spreadPickup(F,w);
+  if (F.parts) w.open=F.tSep+0.3;
+  SCI.userData.wet.update(F,w);
+}
 function saveSmears() { try { localStorage.setItem('bp.sci', JSON.stringify({ v: 1, s: SMEAR.list.map(m => [m.ci, m.s, m.ld]) })); } catch (e) { } }
 function loadSmears() { let d = null; try { d = JSON.parse(localStorage.getItem('bp.sci') || 'null'); } catch (e) { d = null; } if (!d || d.v !== 1 || !Array.isArray(d.s)) return; for (const a of d.s) if (Array.isArray(a) && a.length >= 3) SMEAR.list.push({ ci: a[0] % PALETTE.length, s: a[1] | 0, ld: a[2] | 0 }); }
 function buildScissors() {
@@ -3057,7 +3242,7 @@ function buildScissors() {
     const sh = new THREE.Shape(); sh.moveTo(-0.06, 0); sh.lineTo(1.0, s * 0.012); sh.quadraticCurveTo(0.5, s * 0.22, -0.06, s * 0.16); sh.lineTo(-0.06, 0);
     const bg = new THREE.ExtrudeGeometry(sh, { depth: 0.028, bevelEnabled: false }); bg.rotateX(-Math.PI / 2);
     h.add(new THREE.Mesh(bg, steel));
-    const smear = new THREE.Mesh(bg, smearMat); smear.renderOrder = 3; h.add(smear);
+    h.add(bladeCoat(bg,smearMat,s));
     // Across the pivot from its own blade, each loop swings outward as the blades open.
     const ringRadius = 0.17, gripX = -0.46, gripZ = s * 0.225;
     const ring = new THREE.Mesh(new THREE.TorusGeometry(ringRadius, 0.04, 10, 26), gripM);
@@ -4353,7 +4538,7 @@ function buildRustyScissors() {
     const bg = new THREE.ExtrudeGeometry(sh, { depth: 0.036, bevelEnabled: false }); bg.rotateX(-Math.PI / 2);
     const uv = bg.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) + 0.06) / 1.06, 0.5 + uv.getY(k) * 2.2);
     h.add(new THREE.Mesh(bg, steel));
-    const smear = new THREE.Mesh(bg, smearMat); smear.renderOrder = 3; h.add(smear);
+    h.add(bladeCoat(bg,smearMat,s));
     const ringRadius = 0.17, gripX = -0.46, gripZ = s * 0.225;
     const ring = new THREE.Mesh(new THREE.TorusGeometry(ringRadius, 0.045, 10, 26, i ? TAU : TAU - 0.9), gripM); // one of the loops has cracked open
     ring.rotation.x = -Math.PI / 2; ring.rotation.z = i ? 0 : 2.2; ring.position.set(gripX, -h.position.y, gripZ); h.add(ring); h.userData.grip = ring; // the loops on the cut line itself
@@ -4371,6 +4556,8 @@ function pickScissors(rusty) {
   if (rusty) { if (!SCI_R) SCI_R = buildRustyScissors(); SCI = SCI_R; if (SCI_C) SCI_C.visible = false; }
   else { if (!SCI_C) SCI_C = buildScissors(); SCI = SCI_C; if (SCI_R) SCI_R.visible = false; }
   SCI.userData.halves.forEach(hh => hh.rotation.y = 0);
+  if (!SCI.userData.wet) SCI.userData.wet=bladeJuiceRig(SCI);
+  SCI.userData.wet.reset();
 }
 
 function startCutFx(p, seam) {
@@ -4409,6 +4596,7 @@ function sciClean(F, dt) {
   const tau = F.t - T0 - i*BITE_T, bite = F.len/F.nSnip, from = i*bite;
   const b1 = BITE.open, b2 = b1+BITE.j1, b3 = b2+BITE.s1, b4 = b3+BITE.j2, b5 = b4+BITE.s2, b6 = b5+BITE.snap;
   const pivot = from-S.reach(S.openMax), last = i === F.nSnip-1;
+  if (i && F.wet?.i===i-1) F.wet.open=F.t-tau;
   const angle = k => S.openFor(from + bite*k - pivot);
   const o1 = angle(0.30), o2 = angle(0.62), end = last ? 0.03 : angle(1);
   let open, pv = pivot, jit = 0, pinch = 0;
@@ -4426,7 +4614,7 @@ function sciClean(F, dt) {
   } else if (tau < b3) {
     open = o1; jit = 1; pinch = 0.038; F.trem = 0.9;
     once('j1'+i, () => {
-      SND.crunch(0.45); p.fxBy = -0.04; F.shake = 1.1; setMood(p,'strain');
+      wetContact(F,i,0.48); SND.crunch(0.45); p.fxBy = -0.04; F.shake = 1.1; setMood(p,'strain');
       p.contort = Math.max(p.contort || 0,0.7); oozeAt(F,uAt(F,from+bite*0.3),1,1);
     });
   } else if (tau < b4) {
@@ -4434,7 +4622,7 @@ function sciClean(F, dt) {
   } else if (tau < b5) {
     open = o2; jit = 1.3; pinch = 0.061; F.trem = 1;
     once('j2'+i, () => {
-      SND.crunch(1); p.fxBy = -0.065; F.shake = 1.3; p.contort = 1;
+      wetContact(F,i,0.82); SND.crunch(1); p.fxBy = -0.065; F.shake = 1.3; p.contort = 1;
       oozeAt(F,uAt(F,from+bite*0.62),1,1);
     });
   } else if (tau < b6) {
@@ -4442,7 +4630,7 @@ function sciClean(F, dt) {
   } else {
     open = F.endOpen = end; jit = 0.6; F.trem = 1;
     once('snap'+i, () => {
-      F.snips = i+1; SND.snip(p); F.shake = 1.5; addSmear(p.color); p.fxBy = -0.07;
+      F.snips = i+1; SND.snip(p); F.shake = 1.5; wetContact(F,i,1); p.fxBy = -0.07;
       juiceBurst(woundAt(F,Math.max(0.02,from+bite-0.1)),p.color,8,0.85,0.07*Math.max(0.8,sc));
       if (last) {
         sciPose(F,p,uAt(F,pv),open,0,sc);
@@ -4484,6 +4672,7 @@ function sciRusty(F, dt) {
   }
   let i = F.sched.findIndex(o => F.t < o.t0 + o.d); if (i < 0) i = F.nSnip - 1;
   const bt = F.bites[i], tau = F.t - F.sched[i].t0, b = F.len / F.nSnip, wFrom = i * b, last = i === F.nSnip - 1, wTo = last ? F.len * 0.94 : (i + 1) * b;
+  if (i && F.wet?.i===i-1) F.wet.open=F.t-tau;
   const pv0 = wFrom - S.reach(S.openMax * 0.9), oTouch = S.openFor(wFrom + 0.05 - pv0), oEnd = last ? 0.04 : S.openFor(wTo - pv0);
   const tP = RUSTY_T.open, tC = tP + RUSTY_T.press, tS = tC + bt.chews * RUSTY_T.chew, tL = tS + (bt.slip ? RUSTY_T.slip : 0), tR = tL + RUSTY_T.lurch;
   let open, pv = pv0, jit = 0, prog = F.cutW ?? 0, pinch = 0;
@@ -4495,11 +4684,11 @@ function sciRusty(F, dt) {
   } else if (tau < tC) { // closes on it, and it does not cut: it presses the block down and squeezes it
     const e = (tau - tP) / RUSTY_T.press; open = lerp(S.openMax * 0.9, oTouch, smooth(e)); pinch = 0.094 * smooth((e - 0.35) / 0.65); jit = 0.6; F.trem = 0.95;
     once('press' + i, () => { setMood(p, 'strain'); p.contort = Math.max(p.contort || 0, 0.8); });
-    if (e > 0.6) once('crush' + i, () => { SND.dullBite && SND.dullBite(0.8); F.shake = 1.2; p.fxBy = -0.08; crackMore(p, i === 0 ? 0.35 : 0.5); });
+    if (e > 0.6) once('crush' + i, () => { wetContact(F,i,0.38); SND.dullBite && SND.dullBite(0.8); F.shake = 1.2; p.fxBy = -0.08; crackMore(p, i === 0 ? 0.35 : 0.5); });
   } else if (tau < tS) { // chews at it: a little more each time, grinding
     const j = Math.floor((tau - tC) / RUSTY_T.chew), e = ((tau - tC) % RUSTY_T.chew) / RUSTY_T.chew, ph = Math.sin(e * Math.PI);
     open = oTouch - 0.05 * ph + 0.035 * Math.sin(e * TAU * 2); prog = lerp(wFrom, wTo, 0.16 * (j + smooth(e))); pinch = 0.09 + 0.035 * ph; jit = 1.6; F.trem = 1;
-    once('chew' + i + '_' + j, () => { SND.grind && SND.grind(0.8 + j * 0.2); SND.dullBite && SND.dullBite(0.45 + 0.15 * j); F.shake = 1.35; p.fxBy = -0.07; p.contort = 1; if (j === 1 && Math.random() < 0.6) crackMore(p, 0.6); if (j === 0) {
+    once('chew' + i + '_' + j, () => { wetContact(F,i,0.54+0.36*(j+1)/bt.chews); SND.grind && SND.grind(0.8 + j * 0.2); SND.dullBite && SND.dullBite(0.45 + 0.15 * j); F.shake = 1.35; p.fxBy = -0.07; p.contort = 1; if (j === 1 && Math.random() < 0.6) crackMore(p, 0.6); if (j === 0) {
       setMood(p,'agony',0.32);
       if (bt.slip || last) SND.groan(p);
     } });
@@ -4509,7 +4698,7 @@ function sciRusty(F, dt) {
     once('slip' + i, () => { SND.slipSqueak && SND.slipSqueak(); F.shake = 1.6; p.fxBy = 0.05; p.contort = 1; setMood(p, 'agony', 0.4); SND.yelp && SND.yelp(p, i); });
   } else if (tau < tR) { // and lurches through
     const e = (tau - tL) / RUSTY_T.lurch; open = lerp(oTouch - 0.04, oEnd, easeIn(e)); prog = lerp(lerp(wFrom, wTo, 0.16 * bt.chews), wTo, easeOut(e)); pinch = 0.07 * (1 - e); jit = 1;
-    once('lurch' + i, () => { SND.dullBite && SND.dullBite(1.25); SND.wetSquelch && SND.wetSquelch(1); F.snips = i + 1; F.shake = 1.7; p.fxBy = -0.09; addSmear(p.color);
+    once('lurch' + i, () => { SND.dullBite && SND.dullBite(1.25); SND.wetSquelch && SND.wetSquelch(1); F.snips = i + 1; F.shake = 1.7; p.fxBy = -0.09; wetContact(F,i,1);
       const tip = woundAt(F, Math.max(0.02, wTo - 0.06)); juiceBurst(tip, p.color, 7, 0.9, 0.07 * Math.max(0.8, sc));
       if (!last) { setMood(p, 'agony', 0.6); p.contort = 1; p.contortHold = G.time + 0.45; SND.yelp && SND.yelp(p, i + 1); } });
   } else { // it stops there, shaking on the blades
@@ -5442,7 +5631,7 @@ function updateGame(dt) {
     if (p.flinch && G.time - p.flinch < 0.35) { const k = (G.time - p.flinch) / 0.35; p.m.body.position.y += Math.sin(k * Math.PI) * 0.16; }
     if (p.isPart) updateDrips(p, dt);
   }
-  sciPlace();
+  sciPlace(); updateBladeJuice();
   if (G.rescue) { updateBinStageAmbience(dt); socUpdate(dt); updateMoldRattle(dt); } else updateBin(dt);
   updateGuide(); updateParticles(dt); updatePuddles(dt);
 }
