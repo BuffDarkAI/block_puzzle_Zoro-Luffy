@@ -1915,8 +1915,8 @@ function clearSparkle(R) {
   for (let i = 0; i < 12; i++) {
     const p = placed.length ? placed[(Math.random() * placed.length) | 0] : null, at = p ? p.m.root.position.clone().add(V3(rand(-0.4, 0.4) * p.w * cs, 0, rand(-0.4, 0.4) * p.h * cs)) : V3(rand(-1.6, 1.6), 0, rand(-1.6, 1.6));
     at.y = y + rand(0.05, 0.35); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: TWINKLE_TEX, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, opacity: 0 }));
-    s.position.copy(at); s.renderOrder = 12; scene.add(s); const size = rand(0.35, 0.7) * (0.6 + cs * 0.35), delay = i * 0.03 + rand(0, 0.12), life = rand(0.42, 0.62), spin = rand(-2, 2);
-    fxAdd({ s, step: (f) => { const k = (f.t - delay) / life; if (k < 0) return true; if (k >= 1) return false; const e = Math.sin(Math.PI * k); s.scale.setScalar(size * (0.25 + 0.75 * e)); s.material.opacity = e; s.material.rotation = spin * k; return true; }, end: () => { scene.remove(s); s.material.dispose(); } });
+    s.position.copy(at); s.renderOrder = 12; s.visible = false; scene.add(s); const size = rand(0.35, 0.7) * (0.6 + cs * 0.35), delay = i * 0.03 + rand(0, 0.12), life = rand(0.42, 0.62), spin = rand(-2, 2);
+    fxAdd({ s, step: (f) => { const k = (f.t - delay) / life; if (k < 0) return true; if (k >= 1) return false; s.visible = true; const e = Math.sin(Math.PI * k); s.scale.setScalar(size * (0.25 + 0.75 * e)); s.material.opacity = e; s.material.rotation = spin * k; return true; }, end: () => { scene.remove(s); s.material.dispose(); } });
   }
   const mat = new THREE.MeshBasicMaterial({ map: SWEEP_TEX, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.75 });
   const map = SWEEP_TEX; map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
@@ -1972,9 +1972,13 @@ function glazeStart(R) {
     impact: V3(rand(-0.22, 0.22) * cs, 0, rand(-0.22, 0.22) * cs), t0: 0.16, tI: -1, endT: -1, mound: 0, rip: 0, faces: [], bubbles: [], pools: [], dripT: 0, splashT: 0, lastPlip: 0 };
   for (let i = 0; i < N; i++) {
     const x = pos.getX(i), z = pos.getZ(i); Z.x[i] = x; Z.z[i] = z;
-    const fx = x / cs + n / 2, fz = z / cs + n / 2; let any = false;
-    for (const ox of [-1e-3, 1e-3]) for (const oz of [-1e-3, 1e-3]) if (cellIn(Math.floor(fx + ox), Math.floor(fz + oz))) any = true;
-    Z.inside[i] = any ? 1 : 0;
+    if (!out.size) Z.inside[i] = 1;
+    else {
+      const fx = x / cs + n / 2, fz = z / cs + n / 2;
+      const x0 = Math.floor(fx - 1e-3), x1 = Math.floor(fx + 1e-3);
+      const z0 = Math.floor(fz - 1e-3), z1 = Math.floor(fz + 1e-3);
+      Z.inside[i] = cellIn(x0,z0) || cellIn(x0,z1) || cellIn(x1,z0) || cellIn(x1,z1) ? 1 : 0;
+    }
     Z.nz[i] = 0.5 * Math.sin(x * 2.1 + z * 1.3 + R.T) + 0.33 * Math.sin(x * 4.7 - z * 3.9 + 1.7) + 0.17 * Math.sin(x * 9.3 + z * 7.1);
     Z.ta[i] = glazeArrive(Z, x, z, Z.nz[i]);
   }
@@ -1999,7 +2003,7 @@ function glazeStart(R) {
   Z.sBase = Float32Array.from(sg.attributes.position.array); Z.sGeo = sg;
   Z.stream = new THREE.Mesh(sg, GLAZE_STREAM); Z.stream.frustumCulled = false; Z.stream.visible = false; scene.add(Z.stream);
   for (const p of G.pieces) if (p.pos && p.m && p.hasFace && p.m.face) { const fp = faceWorld(p, ...faceMid(p)); Z.faces.push({ p, x:fp.x, z:fp.z, covered: -1, calm: false, sched: [], last: false, coverAt: glazePredictCover(Z, fp.x, fp.z) }); }
-  glazeHeights(Z, -1);
+  // The shell stays hidden until impact. glazeUpdate writes heights and normals before its first draw.
 }
 // when the glaze will close over a spot, counted from when the pour began (so each voice can be cut off right then)
 function glazePredictCover(Z, x, z) {
