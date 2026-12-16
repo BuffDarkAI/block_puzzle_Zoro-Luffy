@@ -2678,7 +2678,7 @@ function setupLevel(L) {
   $('#redoBtn').classList.remove('nudge');
   updateCount(); controls();
   G.picture = null; G.clearShown = false;
-  prepareBin();
+  syncBinLoad();
 }
 
 /* ---------- 13. intro: the crowd ---------- */
@@ -3074,7 +3074,10 @@ canvas.addEventListener('pointerdown', e => {
   if (G.dropping) return;
   // A tap on a closed bin must not remove a selected piece or trigger a nearby rack pick.
   if (G.mode === 'play' && !G.rescue && (!binStage || G.level < BIN_UNLOCK_LEVEL)
-      && (!G.cut || G.cut.mode === 'choose') && binTapped(e.clientX,e.clientY)) return;
+      && (!G.cut || G.cut.mode === 'choose') && binTapped(e.clientX,e.clientY)) {
+    if (G.level >= BIN_UNLOCK_LEVEL && !G.cut) retryBinOnTap();
+    return;
+  }
   if (G.cut) { cutPointerDown(e); return; }
   if (binStage && binStage.beginBinTap(e)) return;
   if (binStage) hideBinAsk();
@@ -7548,14 +7551,46 @@ canvas.addEventListener('webglcontextrestored', () => {
 /* ---------- 23. boot + loop ---------- */
 // The bin is available to everyone from this level onward, including returning players.
 const BIN_UNLOCK_LEVEL = 20;
-async function loadBinStage() {
-  await new Promise((resolve,reject) => {
-    const script = document.createElement('script');
-    script.src = 'bin.js?v=19';
-    script.onload = resolve; script.onerror = reject;
-    document.head.appendChild(script);
-  });
-  if (window.requestIdleCallback) await new Promise(resolve => requestIdleCallback(resolve, {timeout:350}));
+const BIN_SCRIPT = 'bin.js?v=19';
+const BIN_RETRY_MS = [1500, 4000, 10000];
+let binRequest = null, binRetryTimer = 0, binFailures = 0, binLoadLevel = 0, binTapAfter = 0;
+let binInitStarted = false;
+
+async function loadBinScript() {
+  if (typeof createBinStage === 'function') return;
+  let url = BIN_SCRIPT;
+  // Removing an external script does not reliably cancel its download. Abort
+  // the transfer (including a stalled body) before allowing another request.
+  if (location.protocol !== 'file:') {
+    const request = binRequest = new AbortController();
+    const timeout = setTimeout(() => request.abort(), 20000);
+    try {
+      const response = await fetch(BIN_SCRIPT, { signal: request.signal, mode: 'same-origin',
+        cache: binFailures ? 'reload' : 'default' });
+      if (!response.ok) throw new Error('bin.js HTTP ' + response.status);
+      const source = await response.blob();
+      if (!/^(application|text)\/(x-)?(java|ecma)script\b/i.test(source.type)) throw new Error('Expected bin.js');
+      url = URL.createObjectURL(source);
+    } finally {
+      clearTimeout(timeout);
+      binRequest = null;
+    }
+  }
+  const script = document.createElement('script');
+  try {
+    await new Promise((resolve, reject) => {
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('Cannot load bin.js'));
+      script.src = url;
+      document.head.appendChild(script);
+    });
+    if (typeof createBinStage !== 'function') throw new Error('Incomplete bin.js');
+  } finally {
+    script.remove();
+    if (url !== BIN_SCRIPT) URL.revokeObjectURL(url);
+  }
+}
+function initBinStage() {
   return createBinStage({
     get camCur() { return camCur; }, get ENV() { return ENV; }, get noticeActive() { return sayTimer > 0; },
     $, BIN, BINS, BOARD, EDGE_X, G, GRAIN, HORIZON, INSET, MAX_ANISO, PALETTE, PUD, PUD_GEO, SMEAR, SND, SPR, STAIN, TAU, TOP, TOWER, V3,
@@ -7574,12 +7609,48 @@ let binStage = null, binLoading = false;
 let BINW, BSTAGE, binStageCircle, binWorldTick, defectBump, exitBin, fillBinStageHeap, fitBinStageSet, skipKiln,
     hideBinAsk, moldKnock, refreshWaitingArea, rescueDistinct, rescuePlaced, rescueHint, rescueWarn,
     restartRescue, socPopulate, socUpdate, updateBinStageAmbience, updateKiln, updateMoldRattle, updateRescue;
+function cancelBinRetry() {
+  clearTimeout(binRetryTimer);
+  binRetryTimer = 0;
+}
+function syncBinLoad() {
+  if (binLoadLevel !== G.level) {
+    cancelBinRetry();
+    binLoadLevel = G.level;
+    binFailures = binTapAfter = 0;
+  }
+  if (G.level < BIN_UNLOCK_LEVEL) {
+    binRequest?.abort();
+    if (binStage) hideBinAsk();
+    $('#downBtn').hidden = true;
+    return;
+  }
+  prepareBin();
+}
+function retryBinOnTap() {
+  // Once automatic retries run out, a tap can request one more download.
+  // Never queue an entrance or act on the player's selection.
+  if (binFailures <= BIN_RETRY_MS.length || performance.now() < binTapAfter) return;
+  prepareBin(true);
+}
 // Never make the title, main board, or a saved game wait for the extra scene.
-async function prepareBin() {
-  if (binStage || binLoading || G.level < BIN_UNLOCK_LEVEL) return;
+async function prepareBin(extraAttempt = false) {
+  if (binStage || binInitStarted || binLoading || binRetryTimer || G.level < BIN_UNLOCK_LEVEL
+      || document.hidden) return;
+  // A script that finished while hidden needs no network or retry budget.
+  if (typeof createBinStage !== 'function') {
+    if (location.protocol !== 'file:' && navigator.onLine === false) return;
+    if (binFailures > BIN_RETRY_MS.length && !extraAttempt) return;
+    if (extraAttempt) binTapAfter = performance.now() + 5000;
+  }
   binLoading = true;
   try {
-    const stage = await loadBinStage();
+    await loadBinScript();
+    if (window.requestIdleCallback) await new Promise(resolve => requestIdleCallback(resolve, {timeout:350}));
+    if (G.level < BIN_UNLOCK_LEVEL || document.hidden) return;
+    // The factory installs input listeners. Only transport failures are retryable.
+    binInitStarted = true;
+    const stage = initBinStage();
     stage.loadTiles();
     ({ BINW, BSTAGE, binStageCircle, binWorldTick, defectBump, exitBin, fillBinStageHeap, fitBinStageSet, skipKiln,
       hideBinAsk, moldKnock, refreshWaitingArea, rescueDistinct, rescuePlaced, rescueHint, rescueWarn,
@@ -7588,12 +7659,31 @@ async function prepareBin() {
     for (const it of BINS.items) binLook(it);
     if (G.paused) syncBinMenu();
   } catch (err) {
+    if (G.level < BIN_UNLOCK_LEVEL) return;
     console.warn('Bin stage unavailable', err);
+    if (binInitStarted) return;
+    const delay = BIN_RETRY_MS[binFailures++];
+    if (delay && !document.hidden && navigator.onLine !== false) {
+      binRetryTimer = setTimeout(() => { binRetryTimer = 0; prepareBin(); }, delay);
+    }
   } finally {
     binLoading = false;
   }
 }
-window.addEventListener('online', prepareBin);
+function wakeBin() {
+  cancelBinRetry();
+  // One extra chance across both events. Repeated wakes never refill the budget.
+  prepareBin(binFailures === BIN_RETRY_MS.length + 1);
+}
+window.addEventListener('offline', () => {
+  cancelBinRetry();
+  binRequest?.abort();
+});
+window.addEventListener('online', wakeBin);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) cancelBinRetry();
+  else wakeBin();
+});
 new ResizeObserver(() => resize()).observe(stageEl);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 function boot(checkpoint) {
