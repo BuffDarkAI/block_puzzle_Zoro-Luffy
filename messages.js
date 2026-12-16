@@ -50,7 +50,19 @@ const blockPuzzleMessages = {
     "hint.fill": "블록을 끌어 빈칸 없이 판을 채우세요.",
     "hint.stuck": "더 채울 수 없습니다. 다시 하기를 누르세요.",
     "hint.unknown": "이 배치에서 힌트를 찾지 못했습니다.",
-    "hint.noCuts": "이번 판에서 자를 수 있는 횟수를 다 썼습니다."
+    "hint.noCuts": "이번 판에서 자를 수 있는 횟수를 다 썼습니다.",
+    "binStage": "쓰레기통",
+    "rescue.title": "쓸모를 찾아 주세요",
+    "rescue.ask": "최대한 많은 블록에게 쓸모를 찾아 주세요",
+    "rescue.saved": "쓸모 찾은 블록",
+    "rescue.more": "다 채웠지만 {n}개에게 더 쓸모를 찾아 줄 수 있습니다.",
+    "rescue.stuck": "이대로는 쓸모를 더 찾아 줄 수 없습니다. 다시 하기를 누르세요.",
+    "rescue.samePiece": "같은 블록에서 나온 조각은 하나로 칩니다",
+    "rescue.broken": "망가진 칸에는 놓을 수 없습니다",
+    "bin.enter": "쓰레기통 안으로?",
+    "bin.up": "위로 올라가기",
+    "bin.replay": "지난 컷신 다시 보기",
+    "bin.follow": "전체 연출 보기"
   },
   "ja": {
     "game.title": "ブロックパズル",
@@ -102,7 +114,19 @@ const blockPuzzleMessages = {
     "hint.fill": "ブロックをドラッグして、盤面をすき間なく埋めてください。",
     "hint.stuck": "これ以上埋められません。やり直してください。",
     "hint.unknown": "この配置ではヒントが見つかりません。",
-    "hint.noCuts": "このレベルで切れる回数を使い切りました。"
+    "hint.noCuts": "このレベルで切れる回数を使い切りました。",
+    "binStage": "ごみ箱",
+    "rescue.title": "使い道を見つけてください",
+    "rescue.ask": "できるだけ多くのブロックに使い道を見つけてください",
+    "rescue.saved": "使い道を得た",
+    "rescue.more": "埋まりましたが、あと{n}個に使い道を見つけられます。",
+    "rescue.stuck": "このままではもう使い道を増やせません。やり直してください。",
+    "rescue.samePiece": "同じブロックの切れ端は1個と数えます",
+    "rescue.broken": "壊れたマスには置けません",
+    "bin.enter": "ごみ箱の中へ？",
+    "bin.up": "上に戻る",
+    "bin.replay": "前のムービーをもう一度見る",
+    "bin.follow": "フルで見る"
   },
   "en": {
     "game.title": "Block Puzzle",
@@ -154,7 +178,19 @@ const blockPuzzleMessages = {
     "hint.fill": "Drag the blocks to fill the board. Leave no gaps.",
     "hint.stuck": "The board cannot be filled. Tap Restart.",
     "hint.unknown": "No hint found for this layout.",
-    "hint.noCuts": "No cuts left for this level."
+    "hint.noCuts": "No cuts left for this level.",
+    "binStage": "Trash bin",
+    "rescue.title": "Find a use for them",
+    "rescue.ask": "Find a use for as many blocks as you can",
+    "rescue.saved": "Given a use",
+    "rescue.more": "It is full, but {n} more could be given a use.",
+    "rescue.stuck": "No more of them can be given a use this way. Tap Restart.",
+    "rescue.samePiece": "Pieces of the same block count as one",
+    "rescue.broken": "Nothing goes on a broken square",
+    "bin.enter": "Into the bin?",
+    "bin.up": "Go back up",
+    "bin.replay": "Replay last cutscene",
+    "bin.follow": "Watch full cutscene"
   },
   "zh-Hans": {
     "game.title": "方块拼图",
@@ -206,7 +242,19 @@ const blockPuzzleMessages = {
     "hint.fill": "拖动方块填满棋盘，不要留空格。",
     "hint.stuck": "棋盘无法填满。请点重玩本关。",
     "hint.unknown": "找不到适合当前布局的提示。",
-    "hint.noCuts": "本关的剪切次数已用完。"
+    "hint.noCuts": "本关的剪切次数已用完。",
+    "binStage": "垃圾桶",
+    "rescue.title": "请给它们找个用处",
+    "rescue.ask": "为尽可能多的方块找到用处",
+    "rescue.saved": "找到用处",
+    "rescue.more": "格子满了，但还能再为{n}个找到用处。",
+    "rescue.stuck": "这样已经无法为更多方块找到用处了。请点重玩本关。",
+    "rescue.samePiece": "同一方块切出的碎块算作一个",
+    "rescue.broken": "坏掉的格子放不了",
+    "bin.enter": "进到垃圾桶里？",
+    "bin.up": "回到上面",
+    "bin.replay": "重看上一段过场动画",
+    "bin.follow": "观看完整动画"
   },
   "zh-Hant": {
     "game.title": "方塊拼圖",
@@ -258,6 +306,18 @@ const blockPuzzleMessages = {
     "hint.fill": "拖曳方塊填滿棋盤，不要留空格。",
     "hint.stuck": "棋盤無法填滿。請點選重玩本關。",
     "hint.unknown": "找不到適合目前排列方式的提示。",
-    "hint.noCuts": "本關可剪的次數已用完。"
+    "hint.noCuts": "本關可剪的次數已用完。",
+    "binStage": "垃圾桶",
+    "rescue.title": "請替它們找個用處",
+    "rescue.ask": "為盡可能多的方塊找到用處",
+    "rescue.saved": "找到用處",
+    "rescue.more": "格子滿了，但還能再為{n}個找到用處。",
+    "rescue.stuck": "這樣已經無法為更多方塊找到用處了。請點選重玩本關。",
+    "rescue.samePiece": "同一方塊切出的碎塊算作一個",
+    "rescue.broken": "壞掉的格子放不了",
+    "bin.enter": "進到垃圾桶裡？",
+    "bin.up": "回到上面",
+    "bin.replay": "重看上一段過場動畫",
+    "bin.follow": "觀看完整動畫"
   }
 };
