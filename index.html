@@ -4336,7 +4336,7 @@ function startCutFx(p, seam) {
   splitStart(F);
   if (style === 'scissors') {
     pickScissors(F.kind === 'rusty'); drawSmears();
-    if (F.kind === 'rusty') { F.nSnip = clamp(Math.round(F.len / 0.55), 5, 6); F.bites = rustyBites(F); SND.rustyCreak && SND.rustyCreak(0.8); }
+    if (F.kind === 'rusty') { F.nSnip = F.len > 1 ? 6 : 5; F.bites = rustyBites(F); SND.rustyCreak && SND.rustyCreak(0.8); }
     else { F.nSnip = clamp(Math.round(F.len / 0.75), 3, 4); SND.snipOpen && SND.snipOpen(1); }
     setMood(p, 'scared');
   } else {
