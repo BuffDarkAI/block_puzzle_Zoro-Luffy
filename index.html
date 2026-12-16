@@ -6760,6 +6760,22 @@ const SND = (() => {
     glint() { if (!ready()) return; const t = now(); for (const [f, d, a] of [[2093, 0, 0.04], [3136, 0.06, 0.028], [4186, 0.12, 0.016], [2637, 0.2, 0.02]]) tone('sine', f, f, t + d, 0.002, 1.1, a, { wet: 0.55 }); },
     rise() { if (!ready()) return; const t = now(); noise(t, 0.7, 1.7, 0.13, 'bandpass', 240, 2100, 1.1, { wet: 0.45 }); tone('sine', 98, 196, t, 0.6, 1.7, 0.07, { wet: 0.5, glide: 2.1 }); tone('triangle', 392, 523.25, t + 0.3, 0.5, 1.6, 0.025, { wet: 0.6, glide: 1.8 }); },
     kilnSounds, endKilnSounds,
+    glazeShift(span, weight, pan) {
+      if (!ready()) return;
+      const t = now(), k = weight * rand(.90,1.04), pitch = rand(.88,1.12);
+      const skin = { pan, wet:.055, curve:'linear' };
+      // Soft pressure under the glaze, a few tiny air pockets, then the skin settles.
+      noise(t, span*.15, span*.20, .127*k, 'bandpass', 295*pitch, 1050*pitch, 2.1, skin);
+      noise(t+span*.08, span*.12, span*.23, .061*k, 'bandpass', 670*pitch, 2120*pitch, 3.3, skin);
+      for (let j=0; j<3; j++) {
+        const at=t+span*(.17+j*.071+rand(-.026,.026));
+        const f=rand(310,590)*pitch, d=rand(.026,.055);
+        tone('sine',f,f*rand(1.46,2.05),at,.003,d,.027*k,{pan,wet:.06,glide:d*.64,curve:'linear'});
+        noise(at,.002,d,.048*k,'bandpass',f*3.2,f*1.35,2.3,{pan,wet:.04});
+      }
+      noise(t+span*.36,span*.08,span*.34,.103*k,'bandpass',1110*pitch,285*pitch,1.7,skin);
+      tone('sine',255*pitch,146*pitch,t+span*.37,span*.075,span*.20,.032*k,skin);
+    },
     kilnReady() {
       if (!ready()) return;
       const t = now();
@@ -7020,13 +7036,26 @@ const SND = (() => {
     tteudeukWet:0.54, dullBite:0.55, wetSquelch:0.60, grind:0.68, slipSqueak:0.62, rustyCreak:0.73,
     fiberPop:0.68, crunch:0.65, toothCrack:0.70, shardTick:0.70, stretchCreak:0.75
   };
+  // Only the outside cutaway updates the physical bin while G.rescue is active.
+  // Leave the normal discard, the tower and the player's own return trip at full volume.
+  const FAR_BIN = { lidShut:.18, motor:.28, knock:.075, muffled:.12 };
   for (const k of Object.keys(MULT)) {
     const f = api[k];
     api[k] = function (...a) {
       const prev=VOL;
+      const distant = G.rescue && FAR_BIN[k];
+      if (distant && G.rescue.skipped) return;
       const placing=G.rescue&&(k==='place'||k==='moldKnock');
       VOL=MULT[k]*(placing?0.71:G.rescue&&G.cut?.mode==='anim'?(BIN_CUT_MIX[k]??1):1);
-      try { return f.apply(this, a); } finally { VOL = prev; }
+      try {
+        if (distant) {
+          VOL *= distant;
+          if (G.rescue.phase === 'fly' || G.rescue.phase === 'kiln') {
+            return kilnSounds(() => f.apply(this, a));
+          }
+        }
+        return f.apply(this, a);
+      } finally { VOL = prev; }
     };
   }
   return api;
@@ -7275,7 +7304,7 @@ async function loadBinPreview() {
   if (hash !== '044de0cf8a0a10ab02b62976008e00b126efd69b7d6868283eff4dc5a33f166c') return null;
   await new Promise((resolve,reject) => {
     const script = document.createElement('script');
-    script.src = 'bin.js?v=13';
+    script.src = 'bin.js?v=14';
     script.onload = resolve; script.onerror = reject;
     document.head.appendChild(script);
   });

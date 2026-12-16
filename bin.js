@@ -341,6 +341,7 @@ const DIRT_TEX = canvasTex(512, 512, (c, w, h) => {
 const ENV_USERS = []; // materials that reflect the environment map: rebuilt with it after a GPU reset
 const KILN_S = 2.3; // keep the same clearance and order for existing saved floors
 const EDGE = { group: new THREE.Group(), Z: 0, kiln: null, kilnAt: V3(EDGE_X + 13, 0, -12.5), smokeT: 0 };
+EDGE.group.visible = false;
 scene.add(EDGE.group);
 {
   DIRT_TEX.repeat.set(600 / 7, 880 / 7);
@@ -497,6 +498,7 @@ function kilnTrack(depth, thick=.14) {
   return EDGE.kiln.mouth.localToWorld(V3(0,thick+.002,depth));
 }
 function updateKiln(dt) {
+  if (!G.rescue) EDGE.group.visible = binUnlocked();
   const k = EDGE.kiln; if (!EDGE.group.visible) return;
   const R=G.rescue, baking=R?.phase==='kiln', t=baking ? R.t : 0;
   const open=1-smooth((t-.89)/.26)+smooth((t-3.43)/.27);
@@ -2150,7 +2152,11 @@ function binTapped(cx, cy) {
   if (ray.intersectObjects(G.pieces.filter(pickable).map(p => p.m.slab), false).length) return false;
   return ray.intersectObject(BIN.body, true).length > 0;
 }
+// Use the board on screen. A replay of a pre-20 board keeps its original bin.
+const BIN_UNLOCK_LEVEL = 20;
+function binUnlocked() { return G.level >= BIN_UNLOCK_LEVEL; }
 function canEnterBin() {
+  if (!binUnlocked()) return false;
   return G.mode === 'play' && !G.rescue && !G.paused && !G.hold && !G.dropping && !G.cut && !G.restartSweep && !G.restartQueued && !G.lift && !BINW.exiting
     && G.pieces.every(p => p.state === 'rack' || p.state === 'board' || p.state === 'pant' || p.state === 'gone' || p.state === 'bin');
 }
@@ -2158,6 +2164,9 @@ function canEnterBin() {
 // tap on it. A dragged piece, a cancelled touch or a swipe never enters.
 const binCanvas = renderer.domElement;
 function beginBinTap(e) {
+  // Eat an idle tap without capturing it, dropping a selection or playing a hint.
+  // Block picks and normal drag-to-discard still take precedence.
+  if (G.mode === 'play' && !G.rescue && !binUnlocked()) return binTapped(e.clientX,e.clientY);
   if (!canEnterBin() || !binTapped(e.clientX,e.clientY)) return false;
   BINW.tap = { id:e.pointerId, x:e.clientX, y:e.clientY };
   try { binCanvas.setPointerCapture(e.pointerId); } catch (_) {}
@@ -2195,9 +2204,9 @@ function placeBinAsk() {
   if (b.style.top!==top) b.style.top=top;
   if (b.style.getPropertyValue('--tip')!==tip) b.style.setProperty('--tip',tip);
 }
-// Delay the invitation until level 3 and let any tutorial finish first. Direct taps always work.
+// A returning player may have a saved level even if the old bin record is missing.
 function canOfferBin() {
-  return G.level >= 3 && !engine.noticeActive && !BINW.visited && !BINW.seen && !TILES.list.length && (BINS.items.length || BINS.merged)
+  return !engine.noticeActive && !BINW.visited && !BINW.seen && !TILES.list.length
     && canEnterBin() && !G.selected && !G.guide;
 }
 function showBinAsk() {
@@ -2530,7 +2539,7 @@ function carryGlaze(R) {
       const pressure = Math.exp(-2.35*r2*r2) + .21*shoulder - .12*Math.exp(-4*(r2-1)**2);
       indices.push(i); lift.push(pressure*h/sy); lag.push(.1*(u+.55));
     }
-    z.pushes.push({at,span,x,z:cz,indices,lift,lag});
+    z.pushes.push({at,span,x,z:cz,indices,lift,lag,weight:h/.112,sounded:false});
   }
   moveGlaze(z,0);
 }
@@ -2540,6 +2549,11 @@ function moveGlaze(z,t) {
   for (const q of z.pushes) {
     const u=(t-q.at)/q.span;
     if (u < -.1 || u > 1.2) continue;
+    // Use the same local clock as the visible pressure, even across the kiln threshold.
+    if (!q.sounded && u >= .035 && u < .45 && q.indices.length) {
+      q.sounded=true;
+      SND.kilnSounds(() => SND.glazeShift(q.span,q.weight,clamp(.88*q.x/INSET,-.42,.42)));
+    }
     for(let j=0;j<q.indices.length;j++) {
       const a=u-q.lag[j], i=q.indices[j];
       const amount=smooth(a/.27)*(1-smooth((a-.34)/.61));
