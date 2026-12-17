@@ -374,7 +374,7 @@ function displayLevelLabels(level) {
 }
 displayLevelLabels(1);
 </script>
-<script>
+<script id="bp-three">
 /*
 The MIT License
 
@@ -1551,7 +1551,7 @@ const MOLD = [0, 1, 2].map(v => canvasTex(256, 256, (c, w, h) => {
 }, { repeat: true }));
 
 /* ---------- 5c. slicing a block mesh along one seam ---------- */
-function sliceBlock(src, geo, axis, k, parts, detail = 1) {
+function sliceBlock(src, geo, axis, k, parts, detail = 1, texture = null) {
   const at = axis === 'v' ? k - src.w / 2 : k - src.h / 2, ci = axis === 'v' ? 0 : 2;
   const owner = new Map(); parts.forEach((pt, i) => pt.cells.forEach(([x, y]) => owner.set((x + pt.x0) + ',' + (y + pt.y0), i)));
   const partOf = (x, z, side) => {
@@ -1590,7 +1590,7 @@ function sliceBlock(src, geo, axis, k, parts, detail = 1) {
   const key = (u, y) => Math.round(u * 2e3) + ',' + Math.round(y * 2e3);
   const adj = new Map(); segs.forEach((s, i) => { for (const [a, b] of [[s[0], s[1]], [s[1], s[0]]]) { const kk = key(U(a), a[1]); if (!adj.has(kk)) adj.set(kk, []); adj.get(kk).push({ i, b }); } });
   const usedS = new Uint8Array(segs.length), drips = parts.map(() => []), faces = parts.map(() => []), spurts = parts.map(() => []), loopsOf = parts.map(() => []);
-  const T = meatTextures(src.color || 0), u0c = (axis === 'v' ? src.h : src.w) / 2;
+  const T = texture || meatTextures(src.color || 0), u0c = (axis === 'v' ? src.h : src.w) / 2;
   for (let s = 0; s < segs.length; s++) {
     if (usedS[s]) continue; usedS[s] = 1;
     const loop = [[U(segs[s][0]), segs[s][0][1]], [U(segs[s][1]), segs[s][1][1]]]; const k0 = key(...loop[0]);
@@ -2743,7 +2743,7 @@ function clearPieces() {
   clearSelectionHalo();
   for (const p of G.pieces) if (p.state !== 'bin' && p.state !== 'tower' && p.state !== 'towerDone') disposeModel(p);
   G.pieces = []; G.moves = []; G.discarded = 0; G.hold = null; G.selected = null; G.guide = null; hideGuide();
-  if (G.cut) { clearCutPreview(); removeStrands(); if (SCI) SCI.visible = false; G.cut = null; }
+  if (G.cut) { dropBinPrep(G.cut); clearCutPreview(); removeStrands(); if (SCI) SCI.visible = false; G.cut = null; }
 }
 function setupLevel(L) {
   clearPieces(); clearPuddles();
@@ -3573,7 +3573,7 @@ function enterCutMode() {
 }
 function exitCutMode() {
   const c = G.cut; if (!c || c.mode === 'anim') return;
-  clearCutPreview(); if (c.p) returnFromCutSpot(c.p);
+  dropBinPrep(c); clearCutPreview(); if (c.p) returnFromCutSpot(c.p);
   G.cut = null; say(); cutUI(); controls();
 }
 function returnFromCutSpot(p) { flyTo(p, p.spot, G.rackScale, 0.32, { arc: 0.6, done: () => { p.state = 'rack'; setMood(p, baseRackMood(p)); } }); }
@@ -3583,6 +3583,7 @@ function chooseCutTarget(p) {
   if (c.p && c.p !== p) returnFromCutSpot(c.p);
   clearCutPreview();
   c.p = p; c.mode = 'aim'; c.sc = cutScale(p); c.hover = 0.9;
+  if (G.rescue) beginBinPrep(c,p);
   flyTo(p, V3(0, BOARD.surf + c.hover, CUT_Z), c.sc, 0.38, { arc: 0.7, arms: 'scared', done: () => { p.state = 'cutspot'; if (c.guideSeam && c.guideSeam.p === p && !c.preview) c.preview = seamRibbon(p, c.guideSeam.seam, true); } });
   setMood(p, 'scared'); SND.whimper && SND.whimper(p);
   for (const q of G.pieces) if (q !== p && q.state === 'rack' && !q.isPart) setMood(q, 'scared', 1.2);
@@ -3611,6 +3612,7 @@ function cutPointerMove(e) {
   s.b = b; s.ex = e.clientX; s.ey = e.clientY;
   const seam = seamFromStroke(c.p, s.a, s.b);
   if (!seam || !s.seam || seam.axis !== s.seam.axis || seam.k !== s.seam.k) { clearCutPreview(); if (seam) c.preview = seamRibbon(c.p, seam, false); }
+  if (seam && c.prep) c.prep.prioritize(seam);
   s.seam = seam; drawTrail(s);
 }
 function cutPointerUp(e, cancelled) {
@@ -3625,7 +3627,7 @@ function cutPointerUp(e, cancelled) {
   if (seam) { seam.dir = strokeU(c.p, seam.axis, end) >= strokeU(c.p, seam.axis, s.a) ? 1 : -1; startCutFx(c.p, seam); return; }
   if (moved < 10) {
     const onIt = rayAt(e.clientX, e.clientY).intersectObject(c.p.m.slab, false).length > 0;
-    if (!onIt) { returnFromCutSpot(c.p); c.p = null; c.mode = 'choose'; say(); }
+    if (!onIt) { dropBinPrep(c); returnFromCutSpot(c.p); c.p = null; c.mode = 'choose'; say(); }
     return;
   }
   say('hint.cutAcross', true); SND.nope && SND.nope();
@@ -5024,11 +5026,140 @@ function refineNearSeam(geo, axis, at, u0, u1) {
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return out;
 }
+// Each face is a triangle soup. Coincident corners in the same material have
+// the same displacement, even when their normals or UVs differ. Leave the
+// original vertex order intact for the face decals, lip and collision code.
+function cutVertexPlan(g) {
+  const p=g.attributes.position.array, count=p.length/3;
+  const bits=new Uint32Array(p.buffer,p.byteOffset,p.length);
+  let size=1;
+  while (size<count*2) size*=2;
+  const slots=new Uint32Array(size), copy=new Uint32Array(count*2);
+  let end=0;
+  for (const group of g.groups) {
+    const first=group.start, last=first+group.count;
+    for (let j=first; j<last; j++) {
+      const i=j*3;
+      let h=Math.imul(bits[i],73856093)^Math.imul(bits[i+1],19349663)^Math.imul(bits[i+2],83492791);
+      h=(h^(h>>>16))&(size-1);
+      while (true) {
+        const a=slots[h]-1;
+        if (a<first) { slots[h]=j+1; break; }
+        const k=a*3;
+        if (p[k]===p[i] && p[k+1]===p[i+1] && p[k+2]===p[i+2]) {
+          copy[end++]=i; copy[end++]=k; break;
+        }
+        h=(h+1)&(size-1);
+      }
+    }
+  }
+  return copy.slice(0,end);
+}
+
+// Reuse the exact same mesh functions in a worker. Only immutable inputs
+// cross the boundary. No scene, save state or decision about the cut lives
+// in the worker. A fast gesture can always use the synchronous path.
+function runBinSlice({data}) {
+  const {id,src,geo,axis,k,parts,u0,u1,texture}=data;
+  const fine=refineNearSeam(geo,axis,k-(axis==='v'?src.w:src.h)/2,u0,u1);
+  const slices=sliceBlock(src,fine,axis,k,parts,1,texture);
+  const transfer=[];
+  for (const s of slices) {
+    const g=s.geo, {position,normal,uv}=g.attributes;
+    const copy=cutVertexPlan(g);
+    s.geo={p:position.array,n:normal.array,uv:uv.array,groups:g.groups,
+      box:g.boundingBox,sphere:g.boundingSphere,userData:g.userData,copy};
+    for (const a of [position.array,normal.array,uv.array,copy]) transfer.push(a.buffer);
+  }
+  postMessage({id,axis,k,slices},transfer);
+}
+const cutKernels=[refineNearSeam,sliceBlock,meatHeight,capGrid,rawEdgeByFace,cutVertexPlan,runBinSlice];
+let sliceSerial=0, workerUnavailable=false;
+function dropBinPrep(c) {
+  if (!c?.prep) return;
+  c.prep.worker.terminate();
+  c.prep=null;
+}
+function beginBinPrep(c,p) {
+  dropBinPrep(c);
+  if (!G.rescue || !p.m || !window.Worker || workerUnavailable) return;
+  queueMeat([p.color],true);
+  const id=++sliceSerial;
+  const available=cutOptions(p.cells,p.w,p.h);
+  const preferred=c.guideSeam?.p===p ? c.guideSeam.seam : G.rescue.P?.bodies[p.body]?.plan?.seam;
+  const prioritize=seam=>{
+    if (!seam) return;
+    const i=available.findIndex(q=>q.axis===seam.axis && q.k===seam.k);
+    if (i>0) available.unshift(available.splice(i,1)[0]);
+  };
+  prioritize(preferred);
+  const fail=()=>{
+    if (c.prep?.id===id) dropBinPrep(c);
+    workerUnavailable=true;
+  };
+  try {
+    const lib=document.getElementById('bp-three').textContent;
+    const code=[lib,'\n;const clamp='+clamp+',lerp='+lerp+',smooth='+smooth+',V3='+V3+',TOP='+TOP+';\n',
+      cutKernels.join('\n'),'\nself.onmessage=runBinSlice;'];
+    const url=URL.createObjectURL(new Blob(code,{type:'text/javascript'}));
+    let worker;
+    try { worker=new Worker(url); } finally { URL.revokeObjectURL(url); }
+    const job=c.prep={worker,id,geo:p.m.geo,done:new Map(),prioritize};
+    const next=()=>{
+      if (c.prep!==job) return;
+      if (G.cut!==c || c.p!==p || p.m?.geo!==job.geo || c.mode!=='aim') { dropBinPrep(c); return; }
+      if (!available.length) { worker.terminate(); return; }
+      const T=meatCache.get(p.color);
+      if (!T || G.paused || document.hidden) { setTimeout(next,50); return; }
+      const {axis,k,parts}=available.shift(), runs=seamRuns(p,{axis,k});
+      if (!runs.length) { next(); return; }
+      const {position,normal,uv}=job.geo.attributes;
+      const geo={groups:job.geo.groups,attributes:{position:{array:position.array},normal:{array:normal.array},uv:{array:uv.array}}};
+      const src={w:p.w,h:p.h,face:p.face,color:p.color};
+      const {H,hw,hh,vessels}=T;
+      try {
+        worker.postMessage({id,src,geo,axis,k,parts,u0:runs[0].u0,u1:runs[runs.length-1].u1,texture:{H,hw,hh,vessels}});
+      } catch (_) { fail(); }
+    };
+    worker.onerror=e=>{ e.preventDefault(); fail(); };
+    worker.onmessageerror=fail;
+    worker.onmessage=({data})=>{
+      if (c.prep!==job || data.id!==id) return;
+      job.done.set(data.axis+data.k,data.slices);
+      next();
+    };
+    next();
+  } catch (_) { fail(); }
+}
+function takeBinSlice(p,seam) {
+  const c=G.cut, prep=c?.prep;
+  if (!prep) return;
+  const result=c.p===p && prep.geo===p.m.geo && prep.done.get(seam.axis+seam.k);
+  dropBinPrep(c);
+  if (!result) return;
+  for (const s of result) {
+    const o=s.geo, g=s.geo=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(o.p,3));
+    g.setAttribute('normal',new THREE.BufferAttribute(o.n,3));
+    g.setAttribute('uv',new THREE.BufferAttribute(o.uv,2));
+    g.groups=o.groups; g.userData=o.userData;
+    g.boundingBox=new THREE.Box3().copy(o.box);
+    g.boundingSphere=new THREE.Sphere().copy(o.sphere);
+    s.copy=o.copy;
+    for (let j=0; j<s.drips.length; j++) s.drips[j]=V3().copy(s.drips[j]);
+    for (const q of s.spurts) { q.p=V3().copy(q.p); q.n=V3().copy(q.n); }
+  }
+  return result;
+}
+
 function splitStart(F) {
   const p = F.p, seam = F.seam, v = seam.axis === 'v', K = F.K;
   const parts = partsFor(p.cells, seam.axis, seam.k);
-  const fine = refineNearSeam(p.m.geo, seam.axis, v ? seam.k - p.w / 2 : seam.k - p.h / 2, F.u0, F.u1);
-  const sl = sliceBlock(p, fine, seam.axis, seam.k, parts); fine.dispose();
+  let sl = G.rescue && takeBinSlice(p,seam);
+  if (!sl) {
+    const fine = refineNearSeam(p.m.geo, seam.axis, v ? seam.k - p.w / 2 : seam.k - p.h / 2, F.u0, F.u1);
+    sl = sliceBlock(p, fine, seam.axis, seam.k, parts); fine.dispose();
+  }
   const faceIdx = Math.max(0, parts.findIndex(pt => pt.cells.some(([x, y]) => x + pt.x0 === p.face.cellX && y + pt.y0 === p.face.cellZ)));
   const at = v ? seam.k - p.w / 2 : seam.k - p.h / 2;
   const mats = [p.m.capMat, p.m.sideMat, fleshMat(p.color), lipMat(p.color)];
@@ -5043,13 +5174,17 @@ function splitStart(F) {
     const P = g.attributes.position.array, nv = P.length / 3, rest = Float32Array.from(P);
     const N = new Float32Array(nv), U = new Float32Array(nv), Y = new Float32Array(nv), L = new Uint8Array(nv), act = [];
     const lip = g.groups.find(gr => gr.materialIndex === 3);
+    const copy = G.rescue ? (sl[i].copy || cutVertexPlan(g)) : null;
+    sl[i].copy = null;
+    const duplicate = copy && new Uint8Array(nv);
+    if (copy) for (let j=0; j<copy.length; j+=2) duplicate[copy[j]/3]=1;
     for (let j = 0; j < nv; j++) {
       const x = P[j * 3] + ox, y = P[j * 3 + 1], z = P[j * 3 + 2] + oz;
       N[j] = (v ? x : z) - at; U[j] = v ? z : x; Y[j] = clamp((y - 0.02) / 0.32);
       L[j] = lip && j >= lip.start && j < lip.start + lip.count ? 1 : 0;
-      if (Math.abs(N[j]) < 2.6 || L[j]) act.push(j);
+      if ((!duplicate || !duplicate[j]) && (Math.abs(N[j]) < 2.6 || L[j])) act.push(j);
     }
-    const h = { i, pt, g, mesh, rest, ox, oz, sig: pt.side ? 1 : -1, face: i === faceIdx, N, U, Y, L, act: Uint32Array.from(act), rims: [] };
+    const h = { i, pt, g, mesh, rest, ox, oz, sig: pt.side ? 1 : -1, face: i === faceIdx, N, U, Y, L, copy, act: Uint32Array.from(act), rims: [] };
     if (K.rim) { // the torn edges, folded away until the cut reaches them
       const fake = { m: { body: mesh, rim: [] }, seed: p.seed + i * 1.7, color: p.color };
       tornRim(fake, pt, p, seam.axis, seam.k, sl[i].loops, K.rim);
@@ -5140,6 +5275,14 @@ function sciClear(C, side, n, u, yt) {
   if (wb > 0) need = Math.max(need, wb * (C.tB + 0.008 - (mine ? dy : -dy)) / C.cp);
   return need > 0 ? need * band * C.w : 0;
 }
+function syncCutCorners(h, arr) {
+  const pairs=h.copy;
+  if (!pairs) return;
+  for (let j=0;j<pairs.length;j+=2) {
+    const i=pairs[j], k=pairs[j+1];
+    arr[i]=arr[k]; arr[i+1]=arr[k+1]; arr[i+2]=arr[k+2];
+  }
+}
 function splitUpdate(F, dt) {
   const S = F.split; if (!S || S.done) return;
   const K = S.K, st = S.st, v = S.v, p = F.p;
@@ -5156,6 +5299,7 @@ function splitUpdate(F, dt) {
       if (v) { arr[i] = (h.L[j] ? S.at + n - h.ox : rest[i]) + dn; arr[i + 1] = rest[i + 1] + D.y; arr[i + 2] = rest[i + 2]; }
       else { arr[i] = rest[i]; arr[i + 1] = rest[i + 1] + D.y; arr[i + 2] = (h.L[j] ? S.at + n - h.oz : rest[i + 2]) + dn; }
     }
+    syncCutCorners(h, arr);
     h.g.attributes.position.needsUpdate = true;
     for (const rr of h.rims) { // torn skin and fibres: folded flat into the seam until it opens there, then out, moving with their edge
       const A = rr.g.attributes.anchor.array, P = rr.g.attributes.position.array, R = rr.rest;
@@ -5270,10 +5414,11 @@ function splitEnd(F) { // back to its own shape for good
     if (h.Fl) for (let a = 0; a < h.act.length; a++) { const j = h.act[a]; if (!h.Fl[j]) continue; const d = h.sig * recessAt(S, h, h.U[j], h.Y[j]); if (S.v) arr[j * 3] += d; else arr[j * 3 + 2] += d; }
     if (h.rec) for (let a = 0; a < h.act.length; a++) { const j = h.act[a]; if (!h.L[j]) continue; const n = h.N[j] * S.K.lipW * (0.7 + 0.6 * (0.5 + 0.5 * h.rec.n(h.U[j] / 0.11, 6.5))); if (S.v) arr[j * 3] = S.at + n - h.ox; else arr[j * 3 + 2] = S.at + n - h.oz; }
     else for (let a = 0; a < h.act.length; a++) { const j = h.act[a]; if (!h.L[j]) continue; const n = h.N[j] * S.K.lipW; if (S.v) arr[j * 3] = S.at + n - h.ox; else arr[j * 3 + 2] = S.at + n - h.oz; }
+    syncCutCorners(h, arr);
     h.g.attributes.position.needsUpdate = true; h.g.computeBoundingSphere(); h.g.computeBoundingBox();
     for (const rr of h.rims) { rr.g.attributes.position.array.set(rr.rest); rr.g.attributes.position.needsUpdate = true; rr.g.computeBoundingSphere(); }
     if (!h.q && h.mesh.parent) h.mesh.parent.remove(h.mesh);
-    h.rest = h.N = h.U = h.Y = h.L = h.Fl = h.act = null; for (const rr of h.rims) rr.rest = rr.N = rr.U = rr.Y = null;
+    h.rest = h.N = h.U = h.Y = h.L = h.Fl = h.act = h.copy = null; for (const rr of h.rims) rr.rest = rr.N = rr.U = rr.Y = null;
   }
 }
 
@@ -5343,6 +5488,17 @@ function buildRustyScissors() {
   });
   const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.1, 10), new THREE.MeshStandardMaterial({ color: 0x6a4228, roughness: 0.9, metalness: 0.2 })); screw.position.y = 0; g.add(screw);
   g.userData.halves = halves; g.visible = false; scene.add(g); return g;
+}
+let warmingTool=false;
+function warmBinTool() {
+  if (SCI_R || warmingTool || !G.rescue || !G.cutsLeft) return;
+  warmingTool=true;
+  const build=()=>{
+    warmingTool=false;
+    if (!SCI_R && G.rescue && !G.paused && !document.hidden && G.cutsLeft && !G.cut) SCI_R=buildRustyScissors();
+  };
+  if (window.requestIdleCallback) requestIdleCallback(build,{timeout:900});
+  else setTimeout(build,250);
 }
 function pickScissors(rusty) {
   if (rusty) { if (!SCI_R) SCI_R = buildRustyScissors(); SCI = SCI_R; if (SCI_C) SCI_C.visible = false; }
@@ -6577,7 +6733,8 @@ function updateGore(F) {
 /* ---------- 20. per-frame game update ---------- */
 function updateGame(dt) {
   G.time += dt; G.modeT += dt;
-  if (binStage) binWorldTick(dt);
+  if (binStage) { binWorldTick(dt); SND.pumpBinAudio(); }
+  if (G.rescue && !SCI_R && !G.cut && (G.rescue.phase === 'fall' || G.rescue.phase === 'play')) warmBinTool();
   if (BINW?.entering || (G.rescue && G.rescue.phase !== 'play')) {
     // Selection is a separate scene mesh. These frames bypass updateGuide.
     clearSelectionHalo(); updateRescue(dt); return;
@@ -6710,6 +6867,7 @@ const SND = (() => {
     if (ctx.state === 'running') {
       clearRetries();
       if (inactive()) suspendAudio(); // a late resume must not undo a pause
+      else if (G.rescue) { warmCalls(); warmBinSounds(); }
     } else if (canResume()) scheduleResume();
     else clearRetries();
   }
@@ -6770,7 +6928,12 @@ const SND = (() => {
     const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.playbackRate.value = o.rate || 1;
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(f0, t0); if (f1 && f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t0 + a + d); f.Q.value = q;
     const g = ctx.createGain(); env(g, t0, a, peak, d, o.curve);
-    src.connect(f); f.connect(g); out(g, o.pan || 0, o.wet ?? 0.1); src.start(t0, Math.random() * 1.5); src.stop(t0 + a + d + 0.05);
+    src.connect(f); f.connect(g); out(g, o.pan || 0, o.wet ?? 0.1);
+    // The randomized start leaves only 0.5–2 seconds in this buffer.
+    // Continue through the end of the scheduled fade, including long pours.
+    const offset = Math.random() * 1.5;
+    src.loop = offset + (a + d + .05) * src.playbackRate.value > noiseBuf.duration;
+    src.start(t0, offset); src.stop(t0 + a + d + .05);
   }
   // Reuse a source, filter and gain across non-overlapping droplets or
   // crackles. Preserve every hit, its pan and its own pitch/amplitude envelope.
@@ -7172,15 +7335,143 @@ const SND = (() => {
     out(a,pan,0.13,true);
     noise(t,0.003,life*0.69,vol*0.83,'bandpass',f*3.4,f*1.6,1.35,{pan,wet:0.08});
   }
+  // Prepare short stacks of transients in small, independent jobs. Channel 0
+  // is the original signal, channel 1 the send to the live room. The voice,
+  // music, position, and change of room all stay on the live audio clock.
+  const binClips = new Map(), pendingClips = [];
+  let preparing = false, bankStarted = false, noOffline = false;
+  function clipKey(name, args) {
+    if (name === 'toothCrack') return name + (args[1] >= 2 ? 2 : 1);
+    if (name === 'bubbles') return name + (args[0] ? 1 : 0);
+    if (name === 'chime' || name === 'glazeSplat') return name;
+    return name + ':' + Math.round(100 * (args[0] ?? 1)) + ':' + (args[1] ? 1 : 0);
+  }
+  function planBinClips() {
+    const sounds = [];
+    function add(name, duration, ...args) {
+      sounds.push({name, duration, args, key:clipKey(name,args)});
+    }
+    add('bubbles', .95, false);
+    add('bubbles', .95, true);
+    add('chime', 1.46);
+    add('glazeSplat', .42);
+    // Allow the longest possible run of randomly spaced tearing sounds.
+    add('tteudeukWet', 3.70, 1.35, 1);
+    for (const k of [.90, 1, .72]) add('tteudeukWet', .95, k);
+    for (const k of [.80, .45, .60, .75, 1.25]) add('dullBite', .38, k);
+    for (const k of [.80, 1, 1.20]) add('grind', .37, k);
+    add('wetSquelch', .42, 1);
+    for (const k of [1, 2]) add('toothCrack', .28, null, k);
+    for (const k of [.35, .30]) add('crunch', .30, k);
+    // Prioritize coverage over variety on a slow device.
+    for (let pass=0; pass<3; pass++) for (const item of sounds) {
+      if (pass && item.name === 'chime') continue;
+      pendingClips.push(item);
+    }
+  }
+  function prepareClip(item) {
+    const rate = Math.min(ctx.sampleRate, 48000);
+    const off = new OfflineAudioContext(2, Math.ceil(rate * item.duration), rate);
+    const join = off.createChannelMerger(2);
+    join.connect(off.destination);
+    const dry = off.createGain(), wet = off.createGain();
+    dry.connect(join,0,0); wet.connect(join,0,1);
+    // Only graph construction uses these bindings. Restore every live binding
+    // synchronously, even if a browser refuses a node, before rendering.
+    const liveCtx=ctx, liveBus=bus, liveVerb=verbIn, gain=VOL;
+    try {
+      ctx=off; bus=dry; verbIn=wet;
+      if (item.name === 'bubbles') {
+        VOL=1;
+        diveBubbles(0, item.args[0], rand(.97,1.04), 0);
+      } else {
+        VOL=MULT[item.name] * (BIN_CUT_MIX[item.name] ?? 1);
+        binRecipes[item.name](...item.args);
+      }
+    } finally {
+      ctx=liveCtx; bus=liveBus; verbIn=liveVerb; VOL=gain;
+    }
+    return off.startRendering();
+  }
+  function warmBinSounds() {
+    if (!on || !ctx || !G.rescue || inactive() || preparing || noOffline || !window.OfflineAudioContext) return;
+    if (!bankStarted) { bankStarted=true; planBinClips(); }
+    if (!pendingClips.length) return;
+    preparing=true;
+    const run = async () => {
+      preparing=false;
+      if (!G.rescue || !on || inactive() || ctx.state !== 'running') return;
+      // No background graph construction while a cut or a film is running.
+      if (G.cut?.mode === 'anim' || !['fall','play','return'].includes(G.rescue.phase)) return;
+      const job=pendingClips.shift();
+      preparing=true;
+      try {
+        const buffer=await prepareClip(job);
+        let bank=binClips.get(job.key);
+        if (!bank) binClips.set(job.key, bank={list:[], index:0});
+        bank.list.push(buffer);
+      } catch (_) {
+        // The procedural version remains available for every unprepared cue.
+        noOffline=true;
+      } finally { preparing=false; }
+      warmBinSounds();
+    };
+    if (window.requestIdleCallback) requestIdleCallback(run,{timeout:180});
+    else setTimeout(run,50);
+  }
+  function playClip(name, args, t, pan=0) {
+    const bank=binClips.get(clipKey(name,args));
+    if (!bank || !ready() || routingKiln || ctx instanceof OfflineAudioContext) return false;
+    const s=ctx.createBufferSource(), split=ctx.createChannelSplitter(2);
+    s.buffer=bank.list[bank.index++ % bank.list.length];
+    s.connect(split);
+    for (const [i,dest] of [[0,bus],[1,verbIn]]) {
+      if (pan && ctx.createStereoPanner) {
+        const p=ctx.createStereoPanner(); p.pan.value=pan;
+        split.connect(p,i); p.connect(dest);
+      } else split.connect(dest,i);
+    }
+    s.start(t);
+    return true;
+  }
+  const diveBeats = [[.054,.17,.32,.49],[.04,.144,.232,.36,.51,.706]];
+  function diveBubbles(t, lead, v, pan) {
+    diveBeats[lead ? 1 : 0].forEach((d,i)=>{
+      const k=1-.106*i, f=(lead?305:235)*v*k*rand(.94,1.09);
+      glug(t+d,f,(lead ? .285 : .086)*k,pan,.113+.007*i);
+    });
+    noise(t+.035,.074,.69,lead ? .105 : .035,'bandpass',1160,560,1.4,{pan,wet:.1,curve:'lin'});
+  }
+
+  // Background chatter can contain four voices scheduled at once. Schedule
+  // one syllable at a time, keeping its original deadline on the audio clock.
+  const chatter=[];
+  function pumpBinAudio() {
+    if (!G.rescue || !on) { chatter.length=0; return; }
+    if (G.rescue.phase==='play' && G.cut?.mode!=='anim' && !preparing && (!bankStarted || pendingClips.length)) warmBinSounds();
+    if (!chatter.length || !ready()) return;
+    const q=chatter[0], left=q.at-now();
+    if (q.room!==G.rescue) { chatter.length=0; return; }
+    if (left>.14) return;
+    chatter.shift();
+    if (left < -q.note.dur) return;
+    const prev=VOL;
+    try {
+      VOL=q.level;
+      q.note.at=Math.max(0,left);
+      vox(q.p,q.note);
+    } finally { VOL=prev; }
+  }
+
   const api = {
-    unlock, init, music: MUSIC,
+    unlock, init, music: MUSIC, pumpBinAudio,
     get on() { return on; },
     get screamReady() { return !!SCREAM.buf; },
     toggle() {
       on = !on;
       try { localStorage.setItem('bp.sound', on ? 'on' : 'off'); } catch (e) { }
       if (ctx) master.gain.setTargetAtTime(on ? 0.95 : 0, now(), 0.02);
-      if (on) resumeAudio(); else clearRetries();
+      if (on) { resumeAudio(); warmCalls(); warmBinSounds(); } else { clearRetries(); chatter.length=0; }
       return on;
     },
     suspend: suspendAudio, resume: resumeAudio,
@@ -7454,7 +7745,9 @@ const SND = (() => {
       if (!ready()) return; const n = 2 + ((Math.random() * 3) | 0); let at = 0;
       for (let i = 0; i < n; i++) {
         const dur = 0.16 + Math.random() * 0.22, vs = [['eu', 'eo'], ['a', 'eu'], ['eo', 'e'], ['i', 'eu']][(Math.random() * 4) | 0];
-        vox(p, { at, f0: 175 + Math.random() * 40, dur, vary: 0.08, pitch: [[0, 1], [dur, 0.9 + Math.random() * 0.12]], vowels: [[0, vs[0]], [dur, vs[1]]], env: [[0.03, 0.8], [dur * 0.7, 0.6], [dur, 0]], vib: 12, vibHz: 5, jit: 50, rasp: 0.25, drive: 1.4, breath: 0.4, lp: 1400, vol: 0.016, wet: 0.45 });
+        const note = { at, f0: 175 + Math.random() * 40, dur, vary: 0.08, pitch: [[0, 1], [dur, 0.9 + Math.random() * 0.12]], vowels: [[0, vs[0]], [dur, vs[1]]], env: [[0.03, 0.8], [dur * 0.7, 0.6], [dur, 0]], vib: 12, vibHz: 5, jit: 50, rasp: 0.25, drive: 1.4, breath: 0.4, lp: 1400, vol: 0.016, wet: 0.45 };
+        if (at && G.rescue) chatter.push({room:G.rescue, p, note, level:VOL, at:now()+at});
+        else vox(p,note);
         at += dur + 0.03 + Math.random() * 0.1;
       }
     },
@@ -7504,16 +7797,15 @@ const SND = (() => {
         oral.gain.linearRampToValueAtTime(pk*(1+lift*clamp((t-t0-rise)/ramp,0,1)),t);
         lp.frequency.setValueAtTime(6650,t);lp.frequency.exponentialRampToValueAtTime(1600,t+0.12);
         lp.frequency.exponentialRampToValueAtTime(480,end);
-        const train=lead?[0.04,0.144,0.232,0.36,0.51,0.706]:[0.054,0.17,0.32,0.49];
+        const train=diveBeats[lead ? 1 : 0];
         train.forEach((d,i)=>{
-          const k=1-0.106*i, f=(lead?305:235)*v*k*rand(0.94,1.09);
+          const k=1-0.106*i;
           s.playbackRate.linearRampToValueAtTime(v*k*0.66,t+d);
           s.playbackRate.linearRampToValueAtTime(v*k*0.86,t+d+0.051);
           oral.gain.linearRampToValueAtTime(pk*k*0.39,t+d);
           oral.gain.linearRampToValueAtTime(pk*k*0.88,t+d+0.048);
-          glug(t+d,f,(lead?0.285:0.086)*k,pan,0.113+0.007*i);
         });
-        noise(t+0.035,0.074,0.69,lead?0.105:0.035,'bandpass',1160,560,1.4,{pan,wet:0.1,curve:'lin'});
+        if (!playClip('bubbles',[lead],t,pan)) diveBubbles(t,lead,v,pan);
         oral.gain.exponentialRampToValueAtTime(0.0001,end);s.stop(end+0.025);
       }
       if(!o.live)under(t0+dur);
@@ -7541,7 +7833,7 @@ const SND = (() => {
     },
     inside(on) {
       if (!ctx || !musicRoom) return;
-      if (on) warmCalls();
+      if (on) { warmCalls(); warmBinSounds(); }
       const t = now();
       musicRoom.open.gain.setTargetAtTime(on ? 0 : 1, t, .075);
       musicRoom.closed.gain.setTargetAtTime(on ? 1 : 0, t, .075);
@@ -7674,6 +7966,10 @@ const SND = (() => {
   // Only the outside cutaway updates the physical bin while G.rescue is active.
   // Leave the normal discard, the tower and the player's own return trip at full volume.
   const FAR_BIN = { lidShut:.18, motor:.28, knock:.075, muffled:.12 };
+  const binRecipes = Object.create(null);
+  for (const key of ['chime','glazeSplat','tteudeukWet','dullBite','grind','wetSquelch','toothCrack','crunch']) {
+    binRecipes[key]=api[key];
+  }
   for (const k of Object.keys(MULT)) {
     const f = api[k];
     api[k] = function (...a) {
@@ -7686,6 +7982,9 @@ const SND = (() => {
         VOL *= BIN_QUIET[k] ?? cutGain ?? (k==='place'||k==='moldKnock' ? .71 : 1);
       }
       try {
+        if (G.rescue && binRecipes[k] && ready() &&
+            (!BIN_CUT_MIX[k] || G.cut?.mode === 'anim') &&
+            playClip(k,a,now(),k==='toothCrack'?panOf(a[0]):0)) return;
         if (distant) {
           VOL *= distant;
           if (G.rescue.phase === 'fly' || G.rescue.phase === 'kiln') {
