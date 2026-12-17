@@ -57,14 +57,12 @@ nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2.2;st
 footer{display:flex;align-items:center;justify-content:space-between;gap:10px;
   padding:8px clamp(12px,3.5vw,40px) calc(8px + env(safe-area-inset-bottom));
   background:linear-gradient(#fff4e2,#fffdf8);border-top:1px solid var(--line);z-index:3;min-height:52px}
-#hint{font-size:15px;font-weight:600;color:var(--ink2);word-break:keep-all;line-height:1.35;transition:opacity .25s;min-height:2.7em;display:flex;align-items:center}
-#swapFx:not([hidden]){display:inline-flex;align-items:center;justify-content:center;gap:5px;background:#fff;
-  border:1.5px solid #ead2b0;border-radius:999px;padding:4px 12px;min-height:38px;
-  color:#8a502f;box-shadow:0 2px 0 #ead2b0;font-size:14px;font-weight:750;white-space:nowrap}
-#swapFx svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-#swapFx:active{transform:translateY(2px);box-shadow:none}
-#hint[hidden]{display:none}
-@media(max-width:360px){#swapFx:not([hidden]){padding:3px 7px;font-size:12px;gap:3px}}
+/* Reserve the wrapped height of both prompts so a cut never resizes the board. */
+.hint-slot{font-size:15px;font-weight:600;color:var(--ink2);word-break:keep-all;line-height:1.35;min-height:2.7em;display:grid;align-items:center;flex:1;min-width:0}
+.hint-slot>span{grid-area:1/1;min-width:0}
+.hint-slot>[aria-hidden]{visibility:hidden;pointer-events:none}
+body.inBin .hint-slot>[data-i18n="hint.fill"],body:not(.inBin) .hint-slot>[data-i18n="rescue.ask"]{display:none}
+#hint{transition:opacity .25s}
 #hint.flash{color:#c2452c}
 .tools{display:flex;align-items:center;gap:10px;flex:none}
 #cutBtn{display:flex;align-items:center;gap:5px;border:1.5px solid #ead2b0;background:#fff;border-radius:999px;padding:6px 12px 6px 10px;
@@ -158,7 +156,7 @@ nav button.nudge{animation:nudge .9s ease-in-out infinite;border-color:#ff8a5c;c
   #levelLabel{font-size:15px;padding:3px 11px}
   nav button{width:38px;height:36px;border-radius:11px}
   nav svg{width:19px;height:19px}
-  #hint{font-size:13.5px}
+  .hint-slot{font-size:13.5px}
   footer{min-height:48px}
 }
 @media (max-width:520px){ #levelLabel{position:static;transform:none;margin-right:auto} }
@@ -192,10 +190,10 @@ nav button.nudge{animation:nudge .9s ease-in-out infinite;border-color:#ff8a5c;c
 .language-setting select{max-width:75%;min-height:32px;padding:2px 6px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:inherit;font:inherit}
 html:lang(ja){font-family:system-ui,"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif}
 html:lang(zh){font-family:system-ui,sans-serif}
-:is(html:lang(ja),html:lang(zh)) #hint{word-break:normal;line-break:strict}
+:is(html:lang(ja),html:lang(zh)) .hint-slot{word-break:normal;line-break:strict}
 @media (max-width:520px){
   main{grid-template-columns:minmax(0,1fr)}
-  #hint{min-width:0;overflow-wrap:anywhere}
+  .hint-slot{overflow-wrap:anywhere}
   .brand h1{overflow:hidden;text-overflow:ellipsis}
 }
 @media (max-width:495px){
@@ -207,7 +205,7 @@ html:lang(zh){font-family:system-ui,sans-serif}
 @media (max-width:465px){
   footer{padding-inline:8px;gap:6px}
   .tools{gap:6px}
-  #hint{font-size:clamp(12px,3.25vw,13px)}
+  .hint-slot{font-size:clamp(12px,3.25vw,13px)}
   #cutBtn{font-size:14px;gap:3px;padding:5px 6px}
   #helpBtn{padding:6px 8px}
   #count,#saved{font-size:14px}
@@ -270,11 +268,12 @@ html:lang(zh){font-family:system-ui,sans-serif}
   </svg>
 </a></section>
 <footer>
-  <span id="hint" role="status"></span>
-  <button id="swapFx" hidden type="button" data-i18n-title="settings.effects">
-    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg>
-    <span></span>
-  </button>
+  <div class="hint-slot">
+    <span id="hint" role="status"></span>
+    <span aria-hidden="true" data-i18n="hint.aim"></span>
+    <span aria-hidden="true" data-i18n="hint.fill"></span>
+    <span aria-hidden="true" data-i18n="rescue.ask"></span>
+  </div>
   <div class="tools">
     <button id="cutBtn" aria-pressed="false" data-i18n-aria-label="cut" aria-label="가위로 자르기" data-i18n-title="cut" title="가위로 자르기" hidden><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M8.3 7.9 20 18.2M8.3 16.1 20 5.8"/></svg><b id="cutN"></b></button>
     <button id="helpBtn" aria-pressed="false" data-i18n="hint">힌트</button>
@@ -2058,7 +2057,6 @@ function syncEffectLayers() {
   camera.layers.disable(classicFx ? MODERN_FX : CLASSIC_FX);
   camera.layers.enable(classicFx ? CLASSIC_FX : MODERN_FX);
   for (const mat of lipCache.values()) mat.visible = !classicFx;
-  gameText.bind($('#swapFx span'), classicFx ? 'settings.classic' : 'settings.current');
 }
 const effectsSetting = $('#effectsSetting');
 // coloured juice
@@ -3556,9 +3554,6 @@ const CUT_Z = 0.7;
 function cutScale(p) { return clamp(Math.min(1, (INSET - 0.3) / Math.max(p.w, p.h)), G.rackScale * 1.2, 1); }
 function cutUI() {
   const b = $('#cutBtn'); if (!b) return;
-  const cutting = G.cut?.mode === 'anim';
-  $('#swapFx').hidden = !cutting;
-  $('#hint').hidden = cutting;
   b.hidden = !G.cutsTotal;
   const count = G.cutsLeft;
   b.dataset.left = count;
@@ -6393,9 +6388,6 @@ function dropPuddle(q) {
 }
 
 syncEffectLayers();
-$('#swapFx').addEventListener('click', () => {
-  if (!G.paused && G.cut?.mode === 'anim') effectsSetting.querySelector('input:not(:checked)').click();
-});
 // Small swatches from the same textures used on the board.
 for (const input of effectsSetting.querySelectorAll('input')) {
   const classic = input.value === 'classic';
