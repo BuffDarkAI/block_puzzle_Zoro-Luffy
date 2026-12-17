@@ -58,6 +58,13 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:10px;
   padding:8px clamp(12px,3.5vw,40px) calc(8px + env(safe-area-inset-bottom));
   background:linear-gradient(#fff4e2,#fffdf8);border-top:1px solid var(--line);z-index:3;min-height:52px}
 #hint{font-size:15px;font-weight:600;color:var(--ink2);word-break:keep-all;line-height:1.35;transition:opacity .25s;min-height:2.7em;display:flex;align-items:center}
+#swapFx:not([hidden]){display:inline-flex;align-items:center;justify-content:center;gap:5px;background:#fff;
+  border:1.5px solid #ead2b0;border-radius:999px;padding:4px 12px;min-height:38px;
+  color:#8a502f;box-shadow:0 2px 0 #ead2b0;font-size:14px;font-weight:750;white-space:nowrap}
+#swapFx svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#swapFx:active{transform:translateY(2px);box-shadow:none}
+#hint[hidden]{display:none}
+@media(max-width:360px){#swapFx:not([hidden]){padding:3px 7px;font-size:12px;gap:3px}}
 #hint.flash{color:#c2452c}
 .tools{display:flex;align-items:center;gap:10px;flex:none}
 #cutBtn{display:flex;align-items:center;gap:5px;border:1.5px solid #ead2b0;background:#fff;border-radius:999px;padding:6px 12px 6px 10px;
@@ -170,6 +177,17 @@ nav button.nudge{animation:nudge .9s ease-in-out infinite;border-color:#ff8a5c;c
 @media (max-height:520px){
   header{padding-top:4px;padding-bottom:4px} footer{min-height:40px;padding-top:4px;padding-bottom:4px}
 }
+.effects-setting{border:0;min-width:0;margin:17px 0 0;padding:0;color:var(--ink2);font-size:14px}
+.effects-setting legend{margin:auto;padding:0 5px 6px;font-weight:700}
+.effects-options{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.effects-options label{position:relative;cursor:pointer;touch-action:manipulation}
+.effects-options input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:pointer}
+.effects-options span{display:flex;align-items:center;justify-content:center;gap:5px;min-height:45px;padding:3px 2px;
+  border:1.5px solid var(--line);border-radius:12px;background:#fff;font-weight:700;color:var(--ink2)}
+.effects-options canvas{display:block;width:32px;height:32px}
+.effects-options input:checked+span{background:#fff0dc;color:#913c18;border-color:#e47842;box-shadow:inset 0 0 0 1px #e47842}
+.effects-options input:focus-visible+span{outline:3px solid #276fb1;outline-offset:2px}
+@media(max-width:350px){.effects-options span{font-size:13px;gap:2px}.effects-options canvas{width:27px;height:27px}}
 .language-setting{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;font-size:14px;color:var(--ink2)}
 .language-setting select{max-width:75%;min-height:32px;padding:2px 6px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:inherit;font:inherit}
 html:lang(ja){font-family:system-ui,"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif}
@@ -253,6 +271,10 @@ html:lang(zh){font-family:system-ui,sans-serif}
 </a></section>
 <footer>
   <span id="hint" role="status"></span>
+  <button id="swapFx" hidden type="button" data-i18n-title="settings.effects">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg>
+    <span></span>
+  </button>
   <div class="tools">
     <button id="cutBtn" aria-pressed="false" data-i18n-aria-label="cut" aria-label="가위로 자르기" data-i18n-title="cut" title="가위로 자르기" hidden><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M8.3 7.9 20 18.2M8.3 16.1 20 5.8"/></svg><b id="cutN"></b></button>
     <button id="helpBtn" aria-pressed="false" data-i18n="hint">힌트</button>
@@ -308,6 +330,17 @@ html:lang(zh){font-family:system-ui,sans-serif}
   <h2 class="title-name" data-i18n="game.title">블록 퍼즐</h2>
   <button class="primary" id="startBtn" data-i18n="start">시작하기</button>
   <button class="secondary" id="titleReplayBtn" hidden data-i18n="replay">지난 판 다시 하기</button>
+  <fieldset class="effects-setting" id="effectsSetting">
+    <legend data-i18n="settings.effects">연출 모드</legend>
+    <div class="effects-options">
+      <label><input type="radio" name="splash" value="classic"><span>
+        <canvas width="96" height="96" aria-hidden="true"></canvas><b data-i18n="settings.classic">이전 버전</b>
+      </span></label>
+      <label><input type="radio" name="splash" value="current" checked><span>
+        <canvas width="96" height="96" aria-hidden="true"></canvas><b data-i18n="settings.current">현재 버전</b>
+      </span></label>
+    </div>
+  </fieldset>
   <label class="language-setting">
     <span data-i18n="settings.language">언어</span>
     <select data-language-select>
@@ -327,7 +360,7 @@ html:lang(zh){font-family:system-ui,sans-serif}
 </div></div>
 <button id="reload" data-i18n="reload">화면을 다시 불러오기</button>
 <script src="game-i18n.js?v=2"></script>
-<script src="messages.js?v=16"></script>
+<script src="messages.js?v=17"></script>
 <script>
 const gameText = createGameI18n({
   messages: blockPuzzleMessages,
@@ -1503,7 +1536,7 @@ function lipMat(ci) { // seen from above: the paint torn back from the cut, raw 
     c.strokeStyle = 'rgba(52,18,18,.6)'; c.lineWidth = 1.8; c.beginPath(); for (let i = 0; i < reach.length; i++) c.lineTo(i * 4, h - reach[i]); c.stroke();
   }, { repeat: true });
   const m = new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 0.2, metalness: 0, emissive: M.meatDark.clone().multiplyScalar(0.12), polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-  lipCache.set(ci, m); return m;
+  m.visible = !classicFx; lipCache.set(ci, m); return m;
 }
 // mould and cracks for blocks that have been in the bin a long time
 const MOLD = [0, 1, 2].map(v => canvasTex(256, 256, (c, w, h) => {
@@ -1625,6 +1658,14 @@ function sliceBlock(src, geo, axis, k, parts, detail = 1) {
     }
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.computeBoundingSphere(); g.computeBoundingBox();
+    // Compact representation of the old cut edge, one quad per connected run.
+    const strips = [];
+    for (const loop of loopsOf[i]) {
+      let a = Infinity, b = -Infinity;
+      for (const [u,y] of loop) if (y > TOP - 0.02) { a = Math.min(a,u); b = Math.max(b,u); }
+      if (a < b) strips.push([a,b]);
+    }
+    if (strips.length) g.userData.classicEdge = { strips, dx, dz, at, axis, side: pt.side };
     const dr = drips[i].map(([x, y, z]) => V3(x + dx, y, z + dz));
     const sp = spurts[i].map(q => ({ p: V3(q.p[0] + dx, q.p[1], q.p[2] + dz), n: V3(q.n[0], q.n[1], q.n[2]) }));
     return { geo: g, drips: dr.length ? dr : [V3(0, 0.06, 0)], spurts: sp, offset: { x: -dx, z: -dz }, cutU: faces[i], loops: loopsOf[i] };
@@ -1655,6 +1696,30 @@ function stubCapMat(ci) { if (!stubCapCache.has(ci)) stubCapCache.set(ci, new TH
 
 /* ---------- 5d. building a block (or a piece of one) ---------- */
 let UID = 1;
+const classicLipMats = new Map();
+function makeClassicEdge(desc, ci) {
+  const { strips, dx, dz, at, axis, side } = desc, width = side ? 0.24 : -0.24;
+  const pos = [], uv = [], idx = [];
+  for (const [a,b] of strips) {
+    const i = pos.length / 3;
+    for (const [u,d,t] of [[a,0,0],[b,0,0],[b,width,1],[a,width,1]]) {
+      pos.push(dx + (axis === 'v' ? at+d : u), TOP+0.004, dz + (axis === 'v' ? u : at+d));
+      uv.push(u*0.8,t);
+    }
+    if ((axis === 'v') === (width > 0)) idx.push(i,i+1,i+2,i,i+2,i+3);
+    else idx.push(i,i+2,i+1,i,i+3,i+2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setIndex(idx); g.computeVertexNormals();
+  if (!classicLipMats.has(ci)) {
+    const mat = lipMat(ci).clone(); mat.visible = true; classicLipMats.set(ci,mat);
+  }
+  const mesh = new THREE.Mesh(g,classicLipMats.get(ci));
+  mesh.layers.set(CLASSIC_FX);
+  return mesh;
+}
 function buildModel(p, src) {
   p.uid = UID++;
   const col = new THREE.Color(PALETTE[p.color]);
@@ -1713,6 +1778,10 @@ function buildModel(p, src) {
   shadow.rotation.x = -Math.PI / 2; shadow.renderOrder = 1; scene.add(shadow);
   scene.add(root);
   p.m = { root, body, slab, capMat, sideMat, face, pupils, legs, arms, shadow, limbMat, armMat, topTex, shTex: st.tex, geo, mold: null, col };
+  if (src && geo.userData.classicEdge) {
+    p.m.classicEdge = makeClassicEdge(geo.userData.classicEdge,p.color);
+    body.add(p.m.classicEdge);
+  }
 }
 function addMold(p, variant) {
   const m = p.m; if (m.mold) return m.mold;
@@ -1734,6 +1803,7 @@ function disposeModel(p) {
     m.mold.geometry.dispose(); m.mold.material.dispose();
   }
   if (m.rim) for (const g of m.rim) g.dispose();
+  if (m.classicEdge) m.classicEdge.geometry.dispose();
   if (m.ghost) disposeGhost(p);
   p.m = null;
 }
@@ -1960,7 +2030,7 @@ function clearSceneParticles() {
   for (const q of particles) { scene.remove(q.s); q.s.material.dispose(); }
   for (const q of SHARDS) scene.remove(q.s);
   particles.length = SHARDS.length = FL.drops.length = FL.tears.length = 0;
-  if (FL.im) FL.im.count = FL.tim.count = 0;
+  if (FL.im) FL.im.count = FL.old.count = FL.tim.count = 0;
 }
 function updateParticles(dt) {
   stretchBonds(dt); updateFluid(dt); updateShards(dt); updateDangles(dt);
@@ -1977,6 +2047,20 @@ function updateParticles(dt) {
 }
 function dustBurst(pos, n = 5, sz = 0.5) { sz *= Math.max(0.55, G.rackScale * 1.4); for (let i = 0; i < n; i++) spawn('dust', pos.clone().add(V3(rand(-.3, .3), 0.1, rand(-.2, .2))), V3(rand(-1.2, 1.2), rand(0.4, 1.2), rand(-0.6, 0.8)), rand(0.45, 0.8), sz * rand(.7, 1.2), { g: 0.6, grow: 1.4, op: 0.85 }); }
 function sparkBurst(pos, n = 14, spread = 2, sz = 0.42) { for (let i = 0; i < n; i++) spawn(i % 3 ? 'spark' : 'star', pos.clone().add(V3(rand(-spread, spread), rand(0.2, 0.8), rand(-spread, spread))), V3(rand(-1, 1), rand(2.5, 4.5), rand(-1, 1)), rand(0.8, 1.3), sz * rand(.7, 1.3), { g: 5, spin: rand(-4, 4) }); }
+// The preference is independent of the level, undo history and dried stains.
+let classicFx = false;
+try { classicFx = localStorage.getItem('bp.splashStyle') === 'classic'; } catch {}
+const MODERN_FX = 1, CLASSIC_FX = 2;
+function effectLayer(obj, layer) {
+  obj.traverse(child => child.layers.set(layer));
+}
+function syncEffectLayers() {
+  camera.layers.disable(classicFx ? MODERN_FX : CLASSIC_FX);
+  camera.layers.enable(classicFx ? CLASSIC_FX : MODERN_FX);
+  for (const mat of lipCache.values()) mat.visible = !classicFx;
+  gameText.bind($('#swapFx span'), classicFx ? 'settings.classic' : 'settings.current');
+}
+const effectsSetting = $('#effectsSetting');
 // coloured juice
 const PUD = [];
 const PUD_GEO = (() => { const g = new THREE.CircleGeometry(1, 22); g.rotateX(-Math.PI / 2); return g; })();
@@ -2070,7 +2154,7 @@ function inkSpot(p,ci,x,y,z,rx,ry,rz) {
   const m=p.m; if(!m)return;
   if(!m.spots){
     const mesh=m.spots=new THREE.InstancedMesh(dotGeo,dotMaterial,26);
-    mesh.setColorAt(0,wetInk(ci).color);mesh.count=0;mesh.frustumCulled=false;mesh.userData.cursor=0;m.body.add(mesh);
+    mesh.setColorAt(0,wetInk(ci).color);mesh.count=0;mesh.frustumCulled=false;mesh.userData.cursor=0;mesh.layers.set(MODERN_FX);m.body.add(mesh);
   }
   const b=m.spots,i=b.userData.cursor++%26;
   b.setMatrixAt(i,new THREE.Matrix4().makeScale(rx,ry,rz).setPosition(x,y,z));
@@ -2117,6 +2201,7 @@ function stampEdge(p,origin,sc,fresh) {
   }
 }
 function landedOnBoard(q) {
+  if (classicFx) return;
   const sc=BOARD.cs, origin=gridWorld(q,q.pos);
   // Enough dye travels with the next piece to show when it is lifted again.
   let taken=0;
@@ -2158,6 +2243,7 @@ function clearBonds(p){
   }
 }
 function liftEdge(p){
+  if (classicFx) return;
   if(!p.isPart||!p.m||!['board','rack'].includes(p.state))return;
   const s=p.sc,origin=p.wp.clone().setY(p.state==='board'?BOARD.surf:0);
   clearBonds(p);stampEdge(p,origin,s,false);
@@ -2168,6 +2254,7 @@ function liftEdge(p){
       const tube=new THREE.Mesh(LIMB_GEO,wetInk(p.color)),drop=new THREE.Mesh(BALL_GEO,tube.material);
       rig.add(tube,drop);
     }
+    effectLayer(rig, MODERN_FX);
     clinging.push({p,rig,local,foot,t:0,s});
   }
 }
@@ -2226,7 +2313,7 @@ function splashBody(d,dt){
 }
 function updateDrips(p, dt) {
   updateSpurts(p, dt);
-  if (p.drips && (p.state==='board'||p.state==='rack') && G.time>(p.oozeAgain||0) && G.time-p.cutAt<20){
+  if (!classicFx && p.drips && (p.state==='board'||p.state==='rack') && G.time>(p.oozeAgain||0) && G.time-p.cutAt<20){
     p.oozeAgain=G.time+1.85;
     stampEdge(p,p.wp.clone().setY(p.state==='board'?BOARD.surf:0),p.sc,false);
   }
@@ -2576,7 +2663,7 @@ function wetPalm(p,a,amount){
   if(!u.stick){
     const g=u.stick=new THREE.Group();a.children[1].add(g);
     for(const [x,y,z,r] of [[0,0.72,0,0.75],[-0.58,0.51,0.36,0.44],[0.49,0.51,-0.52,0.41],[-0.81,0.05,-0.42,0.24],[0.65,-0.3,0.62,0.22],[0.38,0,0.87,0.31]]){
-      const spot=new THREE.Mesh(BALL_GEO,wetInk(p.color));spot.position.set(x,y,z);
+      const spot=new THREE.Mesh(BALL_GEO,wetInk(p.color));spot.layers.set(MODERN_FX);spot.position.set(x,y,z);
       spot.scale.set(r,r*0.65,r);g.add(spot);
     }
   }
@@ -3416,7 +3503,20 @@ function seamLocalEnds(p, seam) { // full seam across the block, in block-local 
   if (seam.axis === 'v') { const x = seam.k - p.w / 2; return [V3(x, 0, -p.h / 2 - 0.08), V3(x, 0, p.h / 2 + 0.08)]; }
   const z = seam.k - p.h / 2; return [V3(-p.w / 2 - 0.08, 0, z), V3(p.w / 2 + 0.08, 0, z)];
 }
+const OLD_DASH = canvasTex(64, 16, (c) => { c.clearRect(0, 0, 64, 16); c.fillStyle = '#ff3324'; roundRectPath(c, 2, 2, 36, 12, 5); c.fill(); c.fillStyle = 'rgba(255,255,255,.9)'; c.fillRect(6, 5, 26, 2); }, { repeat: true });
+function classicRibbon(p, seam, guide) {
+  const [a, b] = seamLocalEnds(p, seam), len = a.distanceTo(b);
+  const g = new THREE.PlaneGeometry(len, 0.11); g.rotateX(-Math.PI / 2);
+  const tex = OLD_DASH.clone(); tex.needsUpdate = true; tex.repeat.set(len / 0.3, 1);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: guide ? 0.9 : 1, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
+  mat.userData.ownTex = tex;
+  const mesh = new THREE.Mesh(g, mat); mesh.renderOrder = 7;
+  mesh.position.set((a.x + b.x) / 2, TOP + 0.02, (a.z + b.z) / 2); if (seam.axis === 'v') mesh.rotation.y = Math.PI / 2;
+  const dm = mesh.geometry.dispose.bind(mesh.geometry); mesh.geometry.dispose = () => { dm(); tex.dispose(); };
+  p.m.body.add(mesh); return mesh;
+}
 function seamRibbon(p, seam, guide) {
+  if (classicFx) return classicRibbon(p, seam, guide);
   const v = seam.axis === 'v', at = seam.k - (v ? p.w : p.h) / 2, L = v ? p.h : p.w;
   const pos = [], uv = [], rgba = [], idx = [];
   // One unbroken dash rhythm. Only the thicker, opaque spans join actual cells.
@@ -3456,6 +3556,9 @@ const CUT_Z = 0.7;
 function cutScale(p) { return clamp(Math.min(1, (INSET - 0.3) / Math.max(p.w, p.h)), G.rackScale * 1.2, 1); }
 function cutUI() {
   const b = $('#cutBtn'); if (!b) return;
+  const cutting = G.cut?.mode === 'anim';
+  $('#swapFx').hidden = !cutting;
+  $('#hint').hidden = cutting;
   b.hidden = !G.cutsTotal;
   const count = G.cutsLeft;
   b.dataset.left = count;
@@ -3633,6 +3736,7 @@ function drawSmears() {
   cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
   for (const sm of SMEAR.list) paintPickup(sm,1,!!G.rescue);
   SMEAR.tex.needsUpdate=true;
+  if (classicTool) drawClassicCoat();
 }
 function addSmear(ci,mark) {
   SMEAR.list.push(mark || {ci,s:Math.floor(Math.random()*1e9),ld:G.clock});
@@ -3677,6 +3781,7 @@ function bladeJuiceRig(tool) {
   }
   tube.setAttribute('position',attr); tube.setIndex(idx);
   const film=new THREE.Mesh(tube,mat); film.frustumCulled=false;
+  beads.layers.set(MODERN_FX); film.layers.set(MODERN_FX);
   tool.add(beads,film);
   const point=V3(), matrix=new THREE.Matrix4(), q=new THREE.Quaternion(), size=V3(), down=V3(), axis=V3(0,1,0);
   const a=V3(), b=V3(), end=V3(), tip=V3(), world=V3(), inv=new THREE.Quaternion();
@@ -3790,6 +3895,7 @@ function bladeJuiceRig(tool) {
 function updateBladeJuice() {
   const F=G.cut?.fx, w=F?.wet;
   if(F?.style!=='scissors'||F.done||!SCI?.visible)return;
+  if (classicFx) return;
   if(!w) { if(F.residue)SCI.userData.wet.residue(F);return; }
   spreadPickup(F,w);
   if (F.parts) w.open=F.tSep+0.3;
@@ -3797,6 +3903,55 @@ function updateBladeJuice() {
 }
 function saveSmears() { try { localStorage.setItem('bp.sci', JSON.stringify({ v: 1, s: SMEAR.list.map(m => [m.ci, m.s, m.ld]) })); } catch (e) { } }
 function loadSmears() { let d = null; try { d = JSON.parse(localStorage.getItem('bp.sci') || 'null'); } catch (e) { d = null; } if (!d || d.v !== 1 || !Array.isArray(d.s)) return; for (const a of d.s) if (Array.isArray(a) && a.length >= 3) SMEAR.list.push({ ci: a[0] % PALETTE.length, s: a[1] | 0, ld: a[2] | 0 }); }
+const OLD_COAT = { canvas: makeCanvas(256, 128), tex: null };
+OLD_COAT.tex = new THREE.CanvasTexture(OLD_COAT.canvas); OLD_COAT.tex.repeat.set(1 / 1.06, 2); OLD_COAT.tex.offset.set(0.06 / 1.06, 0.5); // blade outline coords → texture
+function drawClassicCoat() {
+  const c = OLD_COAT.canvas.getContext('2d'), w = 256, h = 128; c.clearRect(0, 0, w, h); c.lineCap = 'round';
+  for (const sm of SMEAR.list) {
+    const r = rngFrom(sm.s), fresh = G.clock - sm.ld < 1, col = fresh ? fleshColors(sm.ci).juice.clone().multiplyScalar(0.9) : stainColor(sm.ci), hex = '#' + col.getHexString();
+    c.strokeStyle = c.fillStyle = hex;
+    for (const side of [-1, 1]) { // the edge of each blade is at the middle row of the texture
+      c.globalAlpha = fresh ? 0.9 : 0.72;
+      const x0 = 44 + r() * 80, len = 40 + r() * 120, y0 = 64 + side * (2.5 + r() * 9);
+      c.lineWidth = 3 + r() * 6; c.beginPath(); c.moveTo(x0, y0); c.bezierCurveTo(x0 + len * 0.3, y0 + side * r() * 5, x0 + len * 0.7, y0 + side * r() * 4, Math.min(238, x0 + len), y0 + side * r() * 7); c.stroke();
+      c.globalAlpha *= 0.7;
+      for (let i = 0; i < 3; i++) { const yy = y0 + side * (2 + r() * 10), xs = x0 + r() * len * 0.5; c.lineWidth = 0.8 + r() * 1.6; c.beginPath(); c.moveTo(xs, yy); c.lineTo(Math.min(238, xs + 15 + r() * 60), yy + side * r() * 3); c.stroke(); }
+      for (let i = 0; i < 3; i++) { const x = x0 + r() * len, y = 64 + side * (2 + r() * 20), rr = 1.4 + r() * 3.2; c.beginPath(); c.arc(Math.min(238, x), y, rr, 0, TAU); c.fill(); }
+    }
+  }
+  c.globalAlpha = 1; c.clearRect(0, 0, w, 3); c.clearRect(0, h - 3, w, 3); c.clearRect(0, 0, 3, h); c.clearRect(w - 3, 0, 3, h); // clean border for the clamped edges
+  OLD_COAT.tex.needsUpdate = true;
+}
+function buildClassicScissors() {
+  const g = new THREE.Group();
+  const steel = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, metalness: 0.92, roughness: 0.2, envMap: ENV, envMapIntensity: 1.1 });
+  const gripM = new THREE.MeshStandardMaterial({ color: 0xff6a3d, roughness: 0.42 });
+  const smearMat = new THREE.MeshStandardMaterial({ map: OLD_COAT.tex, transparent: true, roughness: 0.38, metalness: 0.05, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const halves = [1, -1].map((s, i) => {
+    const h = new THREE.Group(); h.position.y = i * 0.042;
+    const sh = new THREE.Shape(); sh.moveTo(-0.06, 0); sh.lineTo(1.0, s * 0.012); sh.quadraticCurveTo(0.5, s * 0.22, -0.06, s * 0.16); sh.lineTo(-0.06, 0);
+    const bg = new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: false }); bg.rotateX(-Math.PI / 2);
+    h.add(new THREE.Mesh(bg, steel));
+    const smear = new THREE.Mesh(bg, smearMat); smear.renderOrder = 3; h.add(smear);
+    // Across the pivot from its own blade, each loop swings outward as the blades open.
+    const ringRadius = 0.17, gripX = -0.46, gripZ = s * 0.225;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(ringRadius, 0.05, 10, 26), gripM);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(gripX, 0.02, gripZ);
+    h.add(ring);
+    h.userData.grip = ring;
+    const gripDistance = Math.hypot(gripX, gripZ), shankLength = gripDistance - ringRadius;
+    const shank = new THREE.Mesh(new THREE.BoxGeometry(shankLength, 0.032, 0.06), gripM);
+    const midpoint = shankLength / (2 * gripDistance);
+    shank.position.set(gripX * midpoint, 0.02, gripZ * midpoint);
+    shank.rotation.y = Math.atan2(gripZ, -gripX);
+    h.add(shank);
+    g.add(h); return h;
+  });
+  const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.11, 14), steel); screw.position.y = 0.041; g.add(screw);
+  g.userData.halves = halves; g.visible = false; effectLayer(g, CLASSIC_FX); scene.add(g); return g;
+}
+let classicTool = null;
 function buildScissors() {
   const g = new THREE.Group();
   const steel = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, metalness: 0.92, roughness: 0.2, envMap: ENV, envMapIntensity: 1.1 });
@@ -3830,6 +3985,41 @@ function setScissors(open) { const [a, b] = SCI.userData.halves; a.rotation.y = 
 let strands = [];
 
 const STRAND_GEO = (() => { const g = new THREE.CylinderGeometry(1, 1, 1, 8); g.translate(0, 0.5, 0); return g; })();
+function buildClassicStrands(F) {
+  const r = rngFrom(hash32((F.p.texSeed || 1) + F.seam.k));
+  const M = meatColors(F.color); // sinew: pale and wet, with a little meat on it
+  const mat = new THREE.MeshStandardMaterial({ color: M.fat.clone().lerp(M.meat, 0.3), roughness: 0.22, emissive: M.meatDark.clone().multiplyScalar(0.15) });
+  for (const run of F.runs) {
+    const n = Math.max(2, Math.round((run.u1 - run.u0) * 2.2));
+    for (let i = 0; i < n; i++) {
+      const u = lerp(run.u0 + 0.12, run.u1 - 0.12, (i + r() * 0.8) / n), y = 0.1 + r() * 0.2;
+      const neg = F.parts.find(q => q.side === 0 && partHasU(q, F, u)), pos = F.parts.find(q => q.side === 1 && partHasU(q, F, u));
+      if (!neg || !pos) continue;
+      const mesh = new THREE.Mesh(STRAND_GEO, mat); mesh.layers.set(CLASSIC_FX); mesh.renderOrder = 2; scene.add(mesh);
+      strands.push({ mesh, neg, pos, la: seamLocalIn(neg, F, u, y), lb: seamLocalIn(pos, F, u, y), r: 0.035 + r() * 0.035, broken: false });
+    }
+  }
+  if (!strands.length) mat.dispose();
+}
+function partHasU(q, F, u) { const j = Math.floor(u + (F.seam.axis === 'v' ? F.srcH : F.srcW) / 2); const k = F.seam.k; return q.cells.some(([x, y]) => F.seam.axis === 'v' ? (y + q.y0 === j && x + q.x0 === (q.side ? k : k - 1)) : (x + q.x0 === j && y + q.y0 === (q.side ? k : k - 1))); }
+function seamLocalIn(q, F, u, y) { // seam point (src block coords) → part body coords
+  const at = F.seam.axis === 'v' ? F.seam.k - F.srcW / 2 : F.seam.k - F.srcH / 2;
+  const src = F.seam.axis === 'v' ? V3(at, y, u) : V3(u, y, at);
+  return src.sub(V3(q.x0 + q.w / 2 - F.srcW / 2, 0, q.y0 + q.h / 2 - F.srcH / 2));
+}
+function updateClassicStrands(thick, snapT) {
+  for (const s of strands) {
+    if (!s.neg.m || !s.pos.m) { s.mesh.visible = false; continue; }
+    const a = s.neg.m.body.localToWorld(s.la.clone()), b = s.pos.m.body.localToWorld(s.lb.clone());
+    if (snapT !== undefined) { // snapped: each end springs back to its own side
+      const k = clamp(snapT / 0.2); s.mesh.visible = k < 1;
+      b.copy(a).lerp(b, 0.5 * (1 - k));
+    }
+    const d = b.clone().sub(a), L = d.length();
+    s.mesh.position.copy(a); if (L > 1e-4) s.mesh.quaternion.setFromUnitVectors(UP, d.normalize());
+    const r = s.r * G.cut.sc * (0.25 + 0.75 * clamp(thick)); s.mesh.scale.set(Math.max(0.004, r), Math.max(1e-4, L), Math.max(0.004, r));
+  }
+}
 function seamPointWorld(F, u, y = TOP) { // a point on the seam line of the (uncut) block, in world space
   const p = F.p, at = F.seam.axis === 'v' ? F.seam.k - p.w / 2 : F.seam.k - p.h / 2;
   const local = F.seam.axis === 'v' ? V3(at, y, u) : V3(u, y, at);
@@ -3856,17 +4046,37 @@ function gashTex() {
   }, { repeat: true });
   return GASH_TEX;
 }
-function setGash(F, frac, wide, dt, exact) { // frac: how far along the seam it has opened (0..1)
-  const p = F.p; if (!p.m || F.runs.length !== 1) return;
-  if (!F.gash) { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); F.gash = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: gashTex(), transparent: true, depthWrite: false, roughness: 0.22, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); F.gash.renderOrder = 3; p.m.body.add(F.gash); F.gashNow = 0; }
-  F.gashNow = exact ? Math.max(F.gashNow, frac) : lerp(F.gashNow, frac, clamp(dt * 9));
-  const at = F.seam.axis === 'v' ? F.seam.k - p.w / 2 : F.seam.k - p.h / 2, L = Math.max(0.001, (F.u1 - F.u0) * F.gashNow), uc = F.u0 + L / 2;
-  const pulse = 1 + 0.12 * Math.max(0, Math.sin(G.time * 9)); // it throbs
-  F.gash.visible = F.gashNow > 0.01;
-  if (F.seam.axis === 'v') { F.gash.position.set(at, TOP + 0.006, uc); F.gash.rotation.y = Math.PI / 2; } else { F.gash.position.set(uc, TOP + 0.006, at); F.gash.rotation.y = 0; }
-  F.gash.scale.set(L, 1, wide * pulse); F.gash.material.map.repeat.set(Math.max(0.3, L * 1.3), 1);
+function setGash(F, frac, wide, dt, exact) {
+  if (!F.gash) {
+    F.gash = new THREE.Group(); F.p.m.body.add(F.gash);
+    const g = new THREE.PlaneGeometry(1,1); g.rotateX(-Math.PI/2);
+    const mat = new THREE.MeshStandardMaterial({map:gashTex(),transparent:true,depthWrite:false,roughness:0.22,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
+    for (const run of F.runs) {
+      const strip = new THREE.Mesh(g,mat);
+      strip.renderOrder = 3; strip.layers.set(CLASSIC_FX);
+      strip.rotation.y = F.split.v ? Math.PI/2 : 0;
+      F.gash.add(strip);
+    }
+    F.gashNow = frac;
+  }
+  F.gashNow = exact ? frac : lerp(F.gashNow,frac,clamp(dt*9));
+  const front = uAt(F,F.len*F.gashNow), at = F.split.at;
+  const pulse = 1+0.12*Math.max(0,Math.sin(G.time*9));
+  F.gash.children.forEach((strip,i) => {
+    const run = F.runs[i], a = F.dir>0 ? run.u0 : Math.max(front,run.u0);
+    const b = F.dir>0 ? Math.min(front,run.u1) : run.u1, u = (a+b)/2;
+    strip.visible = b-a > 0.01;
+    strip.position.set(F.split.v ? at : u,TOP+0.006,F.split.v ? u : at);
+    strip.scale.set(Math.max(0.001,b-a),1,wide*pulse);
+  });
+  gashTex().repeat.set(Math.max(0.3,F.len*F.gashNow*1.3),1);
 }
-function dropGash(F) { if (!F.gash) return; if (F.gash.parent) F.gash.parent.remove(F.gash); F.gash.geometry.dispose(); F.gash.material.dispose(); F.gash = null; }
+function dropGash(F) {
+  if (!F.gash) return;
+  F.gash.parent?.remove(F.gash);
+  const m = F.gash.children[0];
+  m.geometry.dispose(); m.material.dispose(); F.gash=null;
+}
 function oozeAt(F, u, dt, rate) { // juice welling out of the cut and running down
   if (Math.random() > dt * rate) return;
   const w = seamPointWorld(F, u + rand(-0.15, 0.15)); w.y -= TOP * G.cut.sc * rand(0.2, 0.6);
@@ -3879,6 +4089,7 @@ function woundAftermath(F, k) { // after the scream the eyes roll back, the jaw 
 }
 function separate(F, gentle) {
   const p = F.p, c = G.cut; dropGash(F);
+  if (F.kind === 'clean') F.oldExit = seamPointWorld(F, uAt(F, F.len - F.len/F.nSnip - 0.12), (0.02 + TOP)/2);
   const parts = performCut(p, F.seam);
   F.parts = parts; F.tSep = F.t;
   for (const q of parts) {
@@ -4746,7 +4957,7 @@ function tornRim(q, pt, src, axis, k, loops, style) {
   const mk = (P3, C3, A3, mat) => {
     if (!P3.length) return; const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P3, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C3, 3)); g.setAttribute('anchor', new THREE.Float32BufferAttribute(A3, 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, mat); m.renderOrder = 1; m.frustumCulled = false; q.m.body.add(m); (q.m.rim || (q.m.rim = [])).push(g);
+    const m = new THREE.Mesh(g, mat); m.renderOrder = 1; m.frustumCulled = false; m.layers.set(MODERN_FX); q.m.body.add(m); (q.m.rim || (q.m.rim = [])).push(g);
   };
   mk(pos, col, anc, RIM_MAT); mk(fp, fc, fa, FIBRE_MAT);
 }
@@ -4874,7 +5085,19 @@ function splitStart(F) {
   // the face goes onto the skin of the halves, where it is, and tears with them (see splitFace)
   splitFace(p, S);
   for (const L of p.m.legs) L.userData.base0 = L.position.clone();
-  if (F.kind === 'rusty' || F.kind === 'tearBin') binGoreStart(F, S);
+  if (F.kind === 'rusty' || F.kind === 'tearBin') {
+    binGoreStart(F, S);
+    for (const g of S.gore || []) effectLayer(g.obj, MODERN_FX);
+  } else {
+    // The original face and slab are still here. Keep the moving arms and eyes
+    // on their current parents so neither mode creates a second set of limbs.
+    p.m.slab.layers.set(CLASSIC_FX); p.m.slab.visible = true;
+    if (p.m.faceDecals) { p.m.face.layers.set(CLASSIC_FX); p.m.face.visible = true; }
+    for (const h of S.halves) {
+      h.mesh.layers.set(MODERN_FX);
+      h.decal?.layers.set(MODERN_FX);
+    }
+  }
 }
 function jagAt(S, u) { const x = (u - S.jag0) / 0.06, i = clamp(Math.floor(x), 0, S.jag.length - 2), f = clamp(x - i); return lerp(S.jag[i], S.jag[i + 1], f); }
 // how far a point of the block has moved: n is across the cut (from its plane), u along it, yt up its thickness (0..1)
@@ -4996,7 +5219,7 @@ function splitStrands(F, dt) {
     const e = S.dir > 0 ? S.st.front - s.u : s.u - S.st.front;
     if (!s.on) { if (e < 0.015) continue; s.on = true; }
     if (!s.mesh) { s.geo = new THREE.BufferGeometry(); s.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((STRAND_SEG + 1) * STRAND_RAD * 3), 3)); s.geo.setIndex(STRAND_IDX);
-      s.mesh = new THREE.Mesh(s.geo, mats[s.kind]); s.mesh.renderOrder = 2; s.mesh.frustumCulled = false; scene.add(s.mesh); }
+      s.mesh = new THREE.Mesh(s.geo, mats[s.kind]); s.mesh.renderOrder = 2; s.mesh.frustumCulled = false; if (F.kind === 'tear') s.mesh.layers.set(MODERN_FX); scene.add(s.mesh); }
     const a = splitPoint(F, s.neg, s.u, s.y, _sa), b = splitPoint(F, s.pos, s.u, s.y, _sb), L = a.distanceTo(b) / Math.max(1e-3, sc * (F.p.sc || 1));
     if (!s.hold && s.snap < 0 && L > s.max) snapOne(F, s, a, b);
     if (s.snap >= 0) { s.snap += dt; if (s.snap > 0.3) { s.dead = true; scene.remove(s.mesh); s.geo.dispose(); continue; } }
@@ -5028,6 +5251,12 @@ function strandTube(s, a, b, thick, k, sc) { // tissue between two points: it sa
   s.geo.attributes.position.needsUpdate = true; s.geo.computeVertexNormals(); s.geo.computeBoundingSphere();
 }
 function removeStrands() {
+  if (classicTool) classicTool.visible = false;
+  if (strands.length) {
+    for (const s of strands) scene.remove(s.mesh);
+    strands[0].mesh.material.dispose(); strands.length = 0;
+  }
+  if (G.cut?.fx) dropGash(G.cut.fx);
   const F = G.cut && G.cut.fx, S = F && F.split;
   if (S) for (const s of S.strands) if (s.mesh && !s.dead) { s.dead = true; scene.remove(s.mesh); s.geo.dispose(); }
 }
@@ -5124,7 +5353,10 @@ function pickScissors(rusty) {
   if (rusty) { if (!SCI_R) SCI_R = buildRustyScissors(); SCI = SCI_R; if (SCI_C) SCI_C.visible = false; }
   else { if (!SCI_C) SCI_C = buildScissors(); SCI = SCI_C; if (SCI_R) SCI_R.visible = false; }
   SCI.userData.halves.forEach(hh => hh.rotation.y = 0);
-  if (!SCI.userData.wet) SCI.userData.wet=bladeJuiceRig(SCI);
+  if (!SCI.userData.wet) {
+    SCI.userData.wet=bladeJuiceRig(SCI);
+    if (!rusty) effectLayer(SCI, MODERN_FX);
+  }
   SCI.userData.wet.reset();
 }
 
@@ -5427,6 +5659,85 @@ function tearRun(F, dt) {
   F.trem = clamp(0.75 + 0.2 * k); p.contort = Math.max(p.contort || 0, 0.45);
   if (s.ooze) oozeOpen(F, dt, s.ooze);
   p.fxBy = lerp(p.fxBy || 0, 0, clamp(dt * 6));
+}
+
+// A second view of the same cut (ec502be). This only samples time. The
+// existing timeline still owns sounds, contact, separation and completion.
+function drawClassicCut(F, dt) {
+  if (F.kind === 'tear') {
+    if (!F.parts) {
+      const f = clamp((F.split.st.front-F.ua)*F.dir/F.len);
+      setGash(F,f,0.22,dt,!dt);
+    } else {
+      const elapsed = F.t-F.tGap;
+      if (!strands.length && (!F.snapped || F.t-F.snapped < 0.2)) buildClassicStrands(F);
+      if (strands.length) updateClassicStrands(1-clamp((elapsed-TEAR.p2)/TEAR.a3), F.snapped ? F.t-F.snapped : undefined);
+    }
+    return;
+  }
+  if (F.kind !== 'clean') return;
+  if (!classicTool) { classicTool = buildClassicScissors(); drawClassicCoat(); }
+  const tool = classicTool, sc = G.cut.sc;
+  const v = F.seam.axis === 'v', t = F.t, entry = 0.5;
+  let open, scale = 1.45*sc;
+  tool.visible = true;
+  tool.rotation.set(Math.PI/4, v ? -Math.PI/2 : F.dir<0 ? Math.PI : 0, 0, 'YXZ');
+  if (F.parts) {
+    const k = clamp((t-F.tSep)/0.5), d = easeIn(k)*sc;
+    if (k >= 1) { tool.visible = false; return; }
+    tool.position.copy(F.oldExit);
+    tool.position.y += d*0.9;
+    if (v) tool.position.z -= d*1.4;
+    else tool.position.x -= F.dir*d*1.4;
+    open = lerp(0.03,0.6,smooth(k*2)); scale *= 1-k*0.5;
+  } else {
+    const i = clamp(Math.floor((t-entry)/BITE_T),0,F.nSnip-1);
+    const tau = t-entry-i*BITE_T, bite = F.len/F.nSnip;
+    const b1=BITE.open, b2=b1+BITE.j1, b3=b2+BITE.s1, b4=b3+BITE.j2, b5=b4+BITE.s2, b6=b5+BITE.snap;
+    let piv = i*bite-0.12, close = 0, jit = 0;
+    if (tau < 0) {
+      const k = smooth(t/entry); open = lerp(0.2,0.6,k); piv = lerp(-1.6,piv,k);
+    } else if (tau < b1) {
+      const k = smooth(tau/b1); open=lerp(i ? 0.03 : 0.6,0.95,k);
+      if (i) piv -= bite*(1-k);
+    } else if (tau < b2) {
+      const k=easeIn((tau-b1)/BITE.j1); open=lerp(0.95,0.7,k); close=0.3*k;
+    } else if (tau < b3) {
+      open=0.7; close=0.3; jit=1;
+    } else if (tau < b4) {
+      const k=easeIn((tau-b3)/BITE.j2); open=lerp(0.7,0.42,k); close=0.3+0.32*k;
+    } else if (tau < b5) {
+      open=0.42; close=0.62; jit=1.3;
+    } else if (tau < b6) {
+      const k=(tau-b5)/BITE.snap; open=lerp(0.42,0.03,k); close=0.62+0.38*k;
+    } else { open=0.03; close=1; jit=0.6; }
+    tool.position.copy(seamPointWorld(F,uAt(F,piv),(0.02+TOP)/2));
+    // Reuse the shake phase, even when switching multiple times while paused.
+    tool.position.x += Math.sin(t*137)*0.008*jit*sc;
+    tool.position.y += Math.sin(t*193)*0.006*jit*sc;
+    tool.position.z += Math.sin(t*109)*0.008*jit*sc;
+    open += Math.sin(t*179)*0.015*jit;
+    scale *= clamp(t/0.25,0.01,1);
+    setGash(F,(i+close)/F.nSnip,0.15,dt,true);
+  }
+  tool.scale.setScalar(scale);
+  const [a,b] = tool.userData.halves;
+  a.rotation.y = clamp(open,0.02,1)*0.5; b.rotation.y = -a.rotation.y;
+}
+
+function refreshCutArt() {
+  const c = G.cut;
+  if (guideObjs?.seam && G.guide?.p?.m) {
+    dropMesh(guideObjs.seam);
+    guideObjs.seam = seamRibbon(G.guide.p,G.guide.seam,true);
+  }
+  if (c?.preview) {
+    const seam = c.stroke?.seam || c.guideSeam?.seam;
+    if (seam && c.p?.m) {
+      clearCutPreview(); c.preview = seamRibbon(c.p,seam,!c.stroke);
+    }
+  }
+  if (classicFx && c?.fx) drawClassicCut(c.fx,0);
 }
 
 function updateCutFx(dt) {
@@ -5929,6 +6240,14 @@ function flInit() {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.07, metalness: 0, envMap: ENV, envMapIntensity: 1.15 }); ENV_USERS.push(mat);
   FL.im = new THREE.InstancedMesh(DROP_GEO, mat, FL.cap); FL.im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); FL.im.frustumCulled = false; FL.im.renderOrder = 6;
   for (let i = 0; i < FL.cap; i++) FL.im.setColorAt(i, FL.col.setRGB(1, 1, 1)); FL.im.count = 0; scene.add(FL.im);
+  // Classic drops share a single draw call. They follow the same positions and velocities.
+  const flat = new THREE.MeshBasicMaterial({ map: SPR.drop, transparent: true, depthWrite: false });
+  FL.old = new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),flat,FL.cap);
+  FL.old.instanceMatrix.setUsage(THREE.DynamicDrawUsage); FL.old.frustumCulled = false;
+  // Allocate all instance colours before shrinking the active count to zero.
+  FL.old.setColorAt(0,FL.col.setRGB(1,1,1));
+  FL.old.renderOrder = 6; FL.old.count = 0; scene.add(FL.old);
+  FL.im.layers.set(MODERN_FX); FL.old.layers.set(CLASSIC_FX);
   const tm = new THREE.MeshStandardMaterial({ color: 0xc2e8ff, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.72, envMap: ENV, envMapIntensity: 1.6, depthWrite: false }); ENV_USERS.push(tm);
   FL.tim = new THREE.InstancedMesh(DROP_GEO, tm, 90); FL.tim.instanceMatrix.setUsage(THREE.DynamicDrawUsage); FL.tim.frustumCulled = false; FL.tim.renderOrder = 7; FL.tim.count = 0; scene.add(FL.tim);
 }
@@ -5943,8 +6262,8 @@ function flLand(d, gy, tear) {
   // Secondary droplets are already drawn around the splash in SPLAT.
   // Keep their bounce without letting them evict a whole pool or play a second drip.
   if (d.depth) return;
-  addPuddle(at, tear ? -1 : d.ci, d.s0 * rand(0.95, 1.6), d.v);
-  if (!tear && d.depth < 1 && d.s0 > 0.045 && sp > 2.6) { // it hits hard: a few small droplets jump back out of the splash
+  addPuddle(at, tear ? -1 : d.ci, d.s0 * rand(!tear && classicFx ? 0.9 : 0.95, 1.6), d.v);
+  if (!tear && !classicFx && d.depth < 1 && d.s0 > 0.045 && sp > 2.6) { // it hits hard: a few small droplets jump back out of the splash
     const n = 2 + ((Math.random() * 3) | 0), hv = Math.hypot(d.v.x, d.v.z), dx = hv > 0.2 ? d.v.x / hv : 0, dz = hv > 0.2 ? d.v.z / hv : 0;
     for (let i = 0; i < n; i++) { const a = rand(0, TAU), o = rand(0.5, 1.3); flAdd(at.clone().add(V3(0, 0.015, 0)), V3(Math.cos(a) * o + dx * 0.8, rand(0.7, 1.5), Math.sin(a) * o + dz * 0.8), d.s0 * rand(0.28, 0.42), d.ci, false, d.depth + 1); }
   }
@@ -5953,24 +6272,39 @@ function flLand(d, gy, tear) {
 function updateFluid(dt) {
   if (!FL.im) return;
   for (const tear of [false, true]) {
-    const L = tear ? FL.tears : FL.drops, im = tear ? FL.tim : FL.im;
+    const L = tear ? FL.tears : FL.drops;
     for (let i = L.length - 1; i >= 0; i--) {
       const d = L[i]; d.t += dt; d.v.y -= 9.5 * dt; d.p.addScaledVector(d.v, dt);
-      if(!tear && splashBody(d,dt)) {L.splice(i,1);continue;}
+      if(!tear && !classicFx && splashBody(d,dt)) {L.splice(i,1);continue;}
       const gy = juiceSurf(d.p.x, d.p.z);
       if ((d.p.y - d.r <= gy + 0.004 && d.p.y > gy - 0.25) || d.p.y < -0.6 || d.t > 6) { L.splice(i, 1); if (d.t <= 6 && d.p.y >= -0.6) flLand(d, gy, tear); }
     }
-    for (let i = 0; i < L.length; i++) {
-      const d = L[i], sp = d.v.length();
+    drawFluidBatch(tear);
+  }
+}
+function drawFluidBatch(tear) {
+  const classic = !tear && classicFx, L = tear ? FL.tears : FL.drops;
+  const im = tear ? FL.tim : classic ? FL.old : FL.im;
+  let n = 0;
+  for (const d of L) {
+    if (classic) {
+      if (d.depth) continue;
+      const stretch = Math.min(2.2,1 + Math.abs(d.v.y)*0.09);
+      FL.sc.set(d.s0/Math.sqrt(stretch), d.s0*stretch, 1);
+      FL.qt.copy(camera.quaternion);
+    } else {
+      const sp = d.v.length();
       if (sp > 0.3) FL.dv.copy(d.v).multiplyScalar(-1 / sp); else FL.dv.set(0, 1, 0); // its tail trails behind it
       FL.qt.setFromUnitVectors(FL.up, FL.dv);
       const st = clamp(1 + sp * 0.06, 1, 1.45), wob = 1 + 0.07 * Math.sin(d.t * 38 + d.wob);
       FL.sc.set(d.r * wob / Math.sqrt(st), d.r * st / wob, d.r * wob / Math.sqrt(st));
-      FL.m4.compose(d.p, FL.qt, FL.sc); im.setMatrixAt(i, FL.m4);
-      if (!tear) im.setColorAt(i, FL.col.copy(juiceColor(d.ci)));
     }
-    im.count = L.length; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    FL.m4.compose(d.p, FL.qt, FL.sc); im.setMatrixAt(n, FL.m4);
+    if (!tear) im.setColorAt(n, FL.col.copy(juiceColor(d.ci)));
+    n++;
   }
+  im.count = n; im.instanceMatrix.needsUpdate = true;
+  if (im.instanceColor) im.instanceColor.needsUpdate = true;
 }
 // spatter shapes: a lobed pool with droplets round it; the last ones are thrown out to one side, for a drop that came in at an angle
 const SPLAT = (() => {
@@ -5998,8 +6332,25 @@ const SPLAT = (() => {
 })();
 const SPLAT_GEO = (() => { const g = new THREE.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2); return g; })();
 const TEAR_COL = new THREE.Color(0xd6efff);
+function puddleMaterial(ci, variant) {
+  const tear = ci < 0, T = SPLAT[variant];
+  if (!tear && classicFx) return new THREE.MeshBasicMaterial({ map: PUD_TEX, color: juiceColor(ci), transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const mat = new THREE.MeshStandardMaterial({ map: T.map, normalMap: T.nrm, normalScale: new THREE.Vector2(1.3, 1.3), color: tear ? TEAR_COL : juiceColor(ci).clone().multiplyScalar(0.84), roughness: tear ? 0.02 : 0.16, metalness: 0,
+    transparent: true, opacity: tear ? 0.5 : 0.97, depthWrite: false, envMap: ENV, envMapIntensity: tear ? 1.3 : 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); ENV_USERS.push(mat);
+  return mat;
+}
+function releasePuddleMaterial(mat) {
+  const i = ENV_USERS.indexOf(mat);
+  if (i >= 0) ENV_USERS.splice(i, 1);
+  mat.dispose();
+}
+function shadePuddle(q) {
+  const mat = q.mesh.material;
+  mat.opacity = (classicFx ? 0.95 : 0.97) * clamp(1 - (q.t - 70) / 12);
+  if (!classicFx) mat.roughness = lerp(0.16, 0.5, clamp((q.t - 70) / 8));
+}
 function addPuddle(pos, ci, size, vel) {
-  const tear = ci < 0, y = juiceSurf(pos.x, pos.z);
+  const tear = ci < 0, classic = !tear && classicFx, y = juiceSurf(pos.x, pos.z);
   if (y > BOARD.surf + 0.05) { // on the frame: keep it on the flat top of the rail
     pos = pos.clone(); const ax = Math.abs(pos.x), az = Math.abs(pos.z), lo = INSET / 2 + 0.08, hi = BOARD.S / 2 - 0.08;
     if (ax >= az) pos.x = Math.sign(pos.x) * clamp(ax, lo, hi); else pos.z = Math.sign(pos.z) * clamp(az, lo, hi);
@@ -6007,7 +6358,10 @@ function addPuddle(pos, ci, size, vel) {
   }
   for (const q of PUD) if (q.ci === ci && Math.hypot(q.mesh.position.x - pos.x, q.mesh.position.z - pos.z) < q.r * 0.95 + size * 0.6 && Math.abs(q.mesh.position.y - y) < 0.05) {
     q.r = Math.min(Math.sqrt(q.r * q.r + size * size * 0.45), q.max); q.t = 0; q.grow = Math.min(q.grow, 0.75);
-    q.dried = false; q.mesh.material.opacity = tear ? 0.5 : 0.97; q.mesh.material.roughness = tear ? 0.02 : 0.16;
+    q.dried = false;
+    if (tear) q.mesh.material.opacity = 0.5;
+    else shadePuddle(q);
+    if (classic) fitPuddle(q);
     return; } // it runs into a pool already there and makes it bigger
   if (PUD.length >= 81) {
     // A new speck must not replace a large, fresh splash. Keep the same draw budget.
@@ -6017,22 +6371,69 @@ function addPuddle(pos, ci, size, vel) {
     if (value(PUD[least]) > size * (tear ? 0.125 : 0.97)) return;
     dropPuddle(PUD.splice(least,1)[0]);
   }
-  const hv = vel ? Math.hypot(vel.x, vel.z) : 0, slant = hv > 1.5, variant = slant ? 5 + ((Math.random() * 3) | 0) : (Math.random() * 5) | 0, T = SPLAT[variant];
-  const mat = new THREE.MeshStandardMaterial({ map: T.map, normalMap: T.nrm, normalScale: new THREE.Vector2(1.3, 1.3), color: tear ? TEAR_COL : juiceColor(ci).clone().multiplyScalar(0.84), roughness: tear ? 0.02 : 0.16, metalness: 0,
-    transparent: true, opacity: tear ? 0.5 : 0.97, depthWrite: false, envMap: ENV, envMapIntensity: tear ? 1.3 : 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); ENV_USERS.push(mat);
-  const mesh = new THREE.Mesh(SPLAT_GEO, mat); mesh.position.set(pos.x, y + 0.005 + Math.random() * 0.002, pos.z); mesh.renderOrder = 1;
+  const hv = vel ? Math.hypot(vel.x, vel.z) : 0, slant = !classic && hv > 1.5, variant = slant ? 5 + ((Math.random() * 3) | 0) : (Math.random() * 5) | 0;
+  const mesh = new THREE.Mesh(classic ? PUD_GEO : SPLAT_GEO, puddleMaterial(ci, variant));
+  mesh.position.set(pos.x, y + (classic ? 0.006 : 0.005 + Math.random() * 0.002), pos.z); mesh.renderOrder = 1;
   mesh.rotation.y = slant ? Math.atan2(-vel.z, vel.x) : rand(0, TAU); // thrown out the way it was going
-  const q = { mesh, t: 0, r: size * (slant ? 1.25 : 1), ci, tear, max: y > BOARD.surf + 0.05 ? 0.13 : Math.max(0.32, size * 4.5), sq: slant ? rand(0.62, 0.8) : rand(0.8, 1), grow: 0 };
+  const q = { mesh, variant, t: 0, r: size * (slant ? 1.25 : 1), ci, tear, max: y > BOARD.surf + 0.05 ? 0.13 : Math.max(0.32, size * 4.5), sq: slant ? rand(0.62, 0.8) : rand(classic ? 0.75 : 0.8, 1), grow: 0 };
   scene.add(mesh); PUD.push(q); fitPuddle(q);
 }
-function fitPuddle(q) { const k = q.r * (q.tear ? 1 : 1.49) * (0.5 + 0.5 * easeOut(q.grow)); q.mesh.scale.set(k, 1, k * q.sq); }
-function dropPuddle(q) { scene.remove(q.mesh); const i = ENV_USERS.indexOf(q.mesh.material); if (i >= 0) ENV_USERS.splice(i, 1); q.mesh.material.dispose(); }
+function fitPuddle(q) {
+  if (classicFx && !q.tear) {
+    q.mesh.scale.set(q.r, 1, q.r * Math.max(0.75, q.sq));
+    return;
+  }
+  const k = q.r * (q.tear ? 1 : 1.49) * (0.5 + 0.5 * easeOut(q.grow));
+  q.mesh.scale.set(k, 1, k * q.sq);
+}
+function dropPuddle(q) {
+  q.mesh.parent?.remove(q.mesh);
+  releasePuddleMaterial(q.mesh.material);
+  if (q.otherMat) releasePuddleMaterial(q.otherMat);
+}
+
+syncEffectLayers();
+$('#swapFx').addEventListener('click', () => {
+  if (!G.paused && G.cut?.mode === 'anim') effectsSetting.querySelector('input:not(:checked)').click();
+});
+// Small swatches from the same textures used on the board.
+for (const input of effectsSetting.querySelectorAll('input')) {
+  const classic = input.value === 'classic';
+  input.checked = classic === classicFx;
+  const ctx = input.parentElement.querySelector('canvas').getContext('2d');
+  if (classic) {
+    ctx.drawImage(PUD_TEX.image, 6, 24, 62, 58);
+    ctx.drawImage(PUD_TEX.image, 60, 9, 28, 27);
+  } else ctx.drawImage(SPLAT[2].map.image, 0, 0, 96, 96);
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = '#2196ca';
+  ctx.fillRect(0, 0, 96, 96);
+  input.addEventListener('change', () => {
+    if (!input.checked || classicFx === classic) return;
+    classicFx = classic;
+    syncEffectLayers();
+    if (FL.im) drawFluidBatch(false);
+    refreshCutArt();
+    try { localStorage.setItem('bp.splashStyle', input.value); } catch {}
+    // Restyle in place, even during a board lift. Keep age, position and variant.
+    for (const q of PUD) {
+      if (q.tear) continue;
+      // Cache the second look only when needed. A splash keeps at most one of each.
+      const other = q.otherMat || puddleMaterial(q.ci, q.variant);
+      q.otherMat = q.mesh.material;
+      q.mesh.material = other;
+      q.mesh.geometry = classic ? PUD_GEO : SPLAT_GEO;
+      fitPuddle(q);
+      shadePuddle(q);
+    }
+  });
+}
 function updatePuddles(dt) {
   for (let i = PUD.length - 1; i >= 0; i--) {
     const q = PUD[i]; q.t += dt;
     if (q.grow < 1) { q.grow = Math.min(1, q.grow + dt / 0.22); fitPuddle(q); } // it spreads out where it landed
     if (q.tear) { if (q.t > 12) { q.mesh.material.opacity = 0.5 * clamp(1 - (q.t - 12) / 5); if (q.t > 17) { dropPuddle(q); PUD.splice(i, 1); } } continue; } // tears dry up and leave nothing
-    if (q.t > 70) { if (!q.dried) { q.dried = true; stainFrom(q); saveStains(); } q.mesh.material.opacity = 0.97 * clamp(1 - (q.t - 70) / 12); q.mesh.material.roughness = lerp(0.16, 0.5, clamp((q.t - 70) / 8)); if (q.t > 82) { dropPuddle(q); PUD.splice(i, 1); } }
+    if (q.t > 70) { if (!q.dried) { q.dried = true; stainFrom(q); saveStains(); } shadePuddle(q); if (q.t > 82) { dropPuddle(q); PUD.splice(i, 1); } }
   }
 }
 function clearPuddles() { let n = 0; for (const q of PUD) { if (!q.dried && !q.tear) { stainFrom(q); n++; } dropPuddle(q); } PUD.length = 0; if (n) saveStains(); }
@@ -6115,6 +6516,7 @@ function addDangle(F, S, h, u, y, kind, r) {
   const rad = { nerve: 0.007, artery: 0.015, vein: 0.013, strip: 0.02 }[kind], mat = kind === 'nerve' ? mats.nerve : kind === 'artery' ? mats.artery : kind === 'vein' ? mats.vein : (r() < 0.6 ? mats.meat : mats.fascia);
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((TUBE_SEG + 1) * TUBE_RAD * 3), 3)); geo.setIndex(TUBE_IDX);
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.visible = false; scene.add(mesh);
+  mesh.layers.set(MODERN_FX);
   DANG.push({ p0: F.p, F, S, h, u, y, kind, L, rad, flat: kind === 'strip' ? 0.45 : 1, mesh, geo, pts: null, prev: null, on: 0, drip: kind === 'artery' || kind === 'vein' ? rand(0.3, 1.5) : 0, ci: F.p.color, local: null, sway: r() * TAU });
 }
 const _dA = V3(), _dN = V3(), _dT = V3(), _dB = V3(), _dP = V3();
@@ -6162,7 +6564,7 @@ function updateDangles(dt) {
       for (let m = 0; m < TUBE_RAD; m++) { const ang = m / TUBE_RAD * TAU, ca = Math.cos(ang) * rr, sa = Math.sin(ang) * rr * d.flat, o = (k * TUBE_RAD + m) * 3; arr[o] = P.x + _dB.x * sa + _dP.x * ca; arr[o + 1] = P.y + _dB.y * sa + _dP.y * ca; arr[o + 2] = P.z + _dB.z * sa + _dP.z * ca; }
     }
     d.geo.attributes.position.needsUpdate = true; d.geo.computeVertexNormals(); d.geo.computeBoundingSphere();
-    if (d.drip > 0 && owner.state !== 'board') { d.drip -= dt; if (d.drip <= 0) { d.drip = rand(0.6, 2.2); juiceDrop(d.pts[TUBE_SEG].clone(), d.ci, V3(rand(-0.1, 0.1), -0.2, rand(-0.1, 0.1)), rand(0.035, 0.055)); } } // a vein still drips from its open end
+    if (!classicFx && d.drip > 0 && owner.state !== 'board') { d.drip -= dt; if (d.drip <= 0) { d.drip = rand(0.6, 2.2); juiceDrop(d.pts[TUBE_SEG].clone(), d.ci, V3(rand(-0.1, 0.1), -0.2, rand(-0.1, 0.1)), rand(0.035, 0.055)); } } // a vein still drips from its open end
   }
 }
 function disposeDangle(d) { scene.remove(d.mesh); d.geo.dispose(); }
@@ -6221,6 +6623,7 @@ function updateGame(dt) {
     }
   }
   sciPlace(); updateBladeJuice();
+  if (classicFx && G.cut?.fx) drawClassicCut(G.cut.fx, dt);
   if (G.rescue) { updateBinStageAmbience(dt); socUpdate(dt); updateMoldRattle(dt); } else updateBin(dt);
   updateGuide(); updateParticles(dt); updatePuddles(dt);
 }
@@ -7373,6 +7776,8 @@ function pauseGame() {
   if (G.hold) { const h = G.hold; endDrag(h.lastX, h.lastY, true); }
   if (G.cut && G.cut.stroke) { G.cut.stroke = null; clearCutPreview(); clearTrail(); }
   syncBinMenu();
+  // Reuse the title control so the radio state and language bindings stay intact.
+  if (!$('#pauseDlg').contains(effectsSetting)) $('#pauseDlg .language-setting').before(effectsSetting);
   G.paused = true; $('#pauseDlg').classList.add('open'); SND.suspend();
 }
 function closeModals() { $('#pauseDlg').classList.remove('open'); $('#redoDlg').classList.remove('open'); $('#pickDlg').classList.remove('open'); }
@@ -7544,7 +7949,7 @@ canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = tr
 canvas.addEventListener('webglcontextrestored', () => {
   lost = false; hideReload();
   ENV = buildEnv(); for (const m of [BIN.steel, BIN.steelLid, BIN.innerMat, BIN.sludgeMat, BIN.winMat, ...ENV_USERS, ...(binStage?.ENV_USERS || [])]) { if (m) { m.envMap = ENV; m.needsUpdate = true; } }
-  for (const scissors of [SCI_C,SCI_R]) if (scissors) scissors.traverse(o => { if (o.material && o.material.envMap) { o.material.envMap = ENV; o.material.needsUpdate = true; } });
+  for (const scissors of [SCI_C,SCI_R,classicTool]) if (scissors) scissors.traverse(o => { if (o.material && o.material.envMap) { o.material.envMap = ENV; o.material.needsUpdate = true; } });
   scene.traverse(o => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.needsUpdate = true; if (m.map) m.map.needsUpdate = true; }); });
   for (const m of faceCache.values()) { m.needsUpdate = true; if (m.map) m.map.needsUpdate = true; }
   for (const m of fleshCache.values()) { m.needsUpdate = true; if (m.map) m.map.needsUpdate = true; if (m.bumpMap) m.bumpMap.needsUpdate = true; if (m.envMap) m.envMap = ENV; }

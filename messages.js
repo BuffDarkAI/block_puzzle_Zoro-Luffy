@@ -2,6 +2,9 @@
 const blockPuzzleMessages = {
   "ko": {
     "game.title": "블록 퍼즐",
+    "settings.effects": "연출 모드",
+    "settings.classic": "이전 버전",
+    "settings.current": "현재 버전",
     "settings.language": "언어",
     "settings.auto": "브라우저 언어",
     "level": "레벨 {level}",
@@ -70,6 +73,9 @@ const blockPuzzleMessages = {
   },
   "ja": {
     "game.title": "ブロックパズル",
+    "settings.effects": "演出モード",
+    "settings.classic": "旧版",
+    "settings.current": "新版",
     "settings.language": "言語",
     "settings.auto": "ブラウザーの言語",
     "level": "レベル {level}",
@@ -138,6 +144,9 @@ const blockPuzzleMessages = {
   },
   "en": {
     "game.title": "Block Puzzle",
+    "settings.effects": "Visual style",
+    "settings.classic": "Classic",
+    "settings.current": "Current",
     "settings.language": "Language",
     "settings.auto": "Browser language",
     "level": "Level {level}",
@@ -206,6 +215,9 @@ const blockPuzzleMessages = {
   },
   "zh-Hans": {
     "game.title": "方块拼图",
+    "settings.effects": "演出模式",
+    "settings.classic": "旧版",
+    "settings.current": "新版",
     "settings.language": "语言",
     "settings.auto": "跟随浏览器",
     "level": "第 {level} 关",
@@ -274,6 +286,9 @@ const blockPuzzleMessages = {
   },
   "zh-Hant": {
     "game.title": "方塊拼圖",
+    "settings.effects": "演出模式",
+    "settings.classic": "舊版",
+    "settings.current": "新版",
     "settings.language": "語言",
     "settings.auto": "依瀏覽器設定",
     "level": "第 {level} 關",
