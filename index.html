@@ -922,7 +922,15 @@ function buildTray(n, group, withShadow = true) {
   disposeGroup(group);
   const rail = BOARD.rail, S = INSET + rail * 2, h = INSET / 2;
   if (withShadow) { const shadow = blobMesh(S + 1.6, S + 1.8, 0.42); shadow.name = 'tray-shadow'; shadow.position.set(0.12, 0.004, 0.25); group.add(shadow); }
-  const base = new THREE.Mesh(new THREE.BoxGeometry(S - 0.06, BOARD.surf, S - 0.06), woodDark); base.position.y = BOARD.surf / 2; group.add(base);
+  // The grid and rails form the lid. Keep only the sides and underside of the wood
+  // so there is no second surface under the grid, even at low depth precision.
+  const baseGeo = new THREE.BoxGeometry(S - 0.06, BOARD.surf, S - 0.06);
+  const indices = Array.from(baseGeo.index.array);
+  const lid = baseGeo.groups.find(g => baseGeo.attributes.normal.getY(indices[g.start]) > 0.5);
+  indices.splice(lid.start, lid.count);
+  baseGeo.clearGroups();
+  baseGeo.setIndex(indices);
+  const base = new THREE.Mesh(baseGeo, woodDark); base.position.y = BOARD.surf / 2; group.add(base);
   const insetMat = new THREE.MeshStandardMaterial({ map: insetTexture(n), roughness: 0.85 }); insetMat.userData.ownMap = true;
   const inset = new THREE.Mesh(new THREE.PlaneGeometry(INSET, INSET), insetMat); inset.userData.ownMat = true;
   inset.rotation.x = -Math.PI / 2; inset.position.y = BOARD.surf + 0.002; group.add(inset);
@@ -3434,17 +3442,17 @@ function guideGlowOn(p, on, k, col) { // the block's own materials light up
 function showGuide() {
   clearGuideVisuals(); const gd = G.guide; if (!gd || !gd.p || !gd.p.m) return;
   const p = gd.p, remove = gd.kind === 'remove';
-  const halo = haloMesh(p, remove ? 0xff7040 : 0xffd23a, 0.85); halo.material.blending = THREE.AdditiveBlending; halo.renderOrder = 6;
+  const halo = haloMesh(p, remove ? 0xff7040 : 0xffbc31, 0.4); halo.renderOrder = 6;
   const rimTex = GUIDE_DASH_TEX.clone(); rimTex.needsUpdate = true;
-  const ring = new THREE.Mesh(guideBand(p, 0.16), new THREE.MeshBasicMaterial({ color: remove ? 0xffb090 : 0xfff2c0, transparent: true, depthWrite: false, opacity: 1 })); ring.renderOrder = 7; scene.add(ring);
+  const ring = new THREE.Mesh(guideBand(p, 0.11), new THREE.MeshBasicMaterial({ color: remove ? 0xff926b : 0xffdf83, transparent: true, depthWrite: false, opacity: 0.8 })); ring.renderOrder = 7; scene.add(ring);
   const arrow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GUIDE_ARROW_TEX, transparent: true, depthWrite: false, depthTest: false })); arrow.renderOrder = 12; scene.add(arrow);
   if (remove) arrow.material.rotation = Math.PI; // take it out: the arrow points up, off the board
   let target = null, tline = null, seam = null, ghost = null;
   if (gd.kind === 'place' && gd.pos) {
     const w = gridWorld(p, gd.pos);
-    target = haloMesh(p, 0xffe08a, 0.5); target.position.set(w.x, BOARD.surf + 0.006, w.z); target.scale.setScalar(BOARD.cs); target.material.blending = THREE.AdditiveBlending;
+    target = haloMesh(p, 0xf69122, 0.22); target.position.set(w.x, BOARD.surf + 0.006, w.z); target.scale.setScalar(BOARD.cs);
     tline = new THREE.Mesh(guideBand(p, 0.09), new THREE.MeshBasicMaterial({ map: rimTex, transparent: true, depthWrite: false })); tline.position.set(w.x, BOARD.surf + 0.014, w.z); tline.scale.setScalar(BOARD.cs); tline.renderOrder = 8; scene.add(tline);
-    ghost = new THREE.Mesh(p.m.geo, new THREE.MeshBasicMaterial({ color: 0xfff4c8, transparent: true, opacity: 0.35, depthWrite: false })); ghost.position.set(w.x, BOARD.surf, w.z); ghost.scale.setScalar(BOARD.cs); ghost.renderOrder = 5; scene.add(ghost);
+    ghost = new THREE.Mesh(p.m.geo, new THREE.MeshBasicMaterial({ color: 0xffb34d, transparent: true, opacity: 0.12, depthWrite: false })); ghost.position.set(w.x, BOARD.surf, w.z); ghost.scale.setScalar(BOARD.cs); ghost.renderOrder = 5; scene.add(ghost);
   }
   if (gd.kind === 'cut') { seam = seamRibbon(p, gd.seam, true); $('#cutBtn').classList.add('nudge'); }
   guideObjs = { halo, ring, arrow, target, tline, seam, ghost, rimTex, p, col: new THREE.Color(remove ? 0xff5a28 : 0xffc21a) };
@@ -3463,15 +3471,15 @@ function clearGuideVisuals() {
 function updateGuideObjs(t) {
   const o = guideObjs, p = G.guide.p; if (!p.m) { hideGuide(); return; }
   const pulse = 0.5 + 0.5 * Math.sin(t * 6);
-  placeHalo(o.halo, p, 1.22 + pulse * 0.08); o.halo.material.opacity = 0.45 + 0.4 * pulse;
+  placeHalo(o.halo, p, 1.16 + pulse * 0.04); o.halo.material.opacity = 0.34 + 0.14 * pulse;
   const r = p.m.root, top = r.position.y + TOP * p.sc + 0.012;
-  o.ring.position.set(r.position.x, top, r.position.z); o.ring.rotation.set(0, p.heading, 0); o.ring.scale.setScalar(p.sc); o.ring.material.opacity = 0.65 + 0.35 * pulse;
-  guideGlowOn(p, true, 0.18 + 0.32 * pulse, o.col);
+  o.ring.position.set(r.position.x, top, r.position.z); o.ring.rotation.set(0, p.heading, 0); o.ring.scale.setScalar(p.sc); o.ring.material.opacity = 0.72 + 0.14 * pulse;
+  guideGlowOn(p, true, 0.03 + 0.05 * pulse, o.col);
   const bob = Math.abs(Math.sin(t * 4.2)) * 0.28, size = clamp(0.5 + Math.max(p.w, p.h) * p.sc * 0.18, 0.5, 0.9);
   o.arrow.position.set(r.position.x, top + 0.45 + size * 0.5 + bob, r.position.z); o.arrow.scale.setScalar(size);
-  if (o.target) o.target.material.opacity = 0.3 + 0.35 * pulse;
+  if (o.target) o.target.material.opacity = 0.18 + 0.08 * pulse;
   if (o.tline) { o.rimTex.offset.x = -t * 0.9; o.tline.material.opacity = 0.75 + 0.25 * pulse; }
-  if (o.ghost) o.ghost.material.opacity = 0.22 + 0.22 * pulse;
+  if (o.ghost) o.ghost.material.opacity = 0.10 + 0.04 * pulse;
   if (o.seam) o.seam.material.opacity = 0.65 + 0.35 * Math.sin(t * 7);
 }
 function hideGuide() {
