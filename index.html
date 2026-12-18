@@ -1972,6 +1972,12 @@ function fitCamera(points, elev, fov, aspect, margin) {
 let camCur = { pos: V3(0, 10, 10), target: V3(), fov: 30 };
 function setCam(pose) { camCur = { pos: pose.pos.clone(), target: pose.target.clone(), fov: pose.fov }; applyCam(); }
 function applyCam() {
+  // At the distant main-board view, 0.1 makes a 16-bit depth buffer collapse
+  // the preview, grid and their shadows into the same depth. Keep the near
+  // plane well above the lid and held pieces, easing it back for close-ups.
+  const mainBoard = !G.rescue && (G.mode === 'play' || G.mode === 'beat' || G.mode === 'dispose' ||
+    G.mode === 'restart' || G.mode === 'cleared' || (G.mode === 'intro' && G.introCamStarted));
+  camera.near = mainBoard ? clamp((camCur.pos.y - 10) * 0.65, 0.1, 12) : 0.1;
   camera.position.copy(camCur.pos); camera.lookAt(camCur.target); camera.fov = camCur.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   sky.position.copy(camera.position);
 }
@@ -3381,18 +3387,22 @@ function undo() {
 }
 
 /* ghost + guide */
+// There is only one active drag. Geometry belongs to the piece, materials
+// belong to the renderer. A transparent outline must not mask other overlays.
+const dragFill = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+const dragLine = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false });
 function makeOutline(p, y) { return p.shape.getPoints(6).map(v => V3(v.x, y, -v.y)); }
 function showGhost(p, at, ok) {
   if (!at) { if (p.m.ghost) p.m.ghost.group.visible = false; if (G.rescue) rescueWarn(null); return; }
   if (!p.m.ghost) {
     const sg = new THREE.ShapeGeometry(p.shape, 4); sg.rotateX(-Math.PI / 2);
-    const fill = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
+    const fill = new THREE.Mesh(sg, dragFill);
     const lg = new THREE.BufferGeometry().setFromPoints(makeOutline(p, 0.004));
-    const line = new THREE.LineLoop(lg, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 }));
+    const line = new THREE.LineLoop(lg, dragLine);
     const group = new THREE.Group(); group.add(fill, line); fill.renderOrder = 1; scene.add(group);
     p.m.ghost = { group, fill, line };
   }
-  const g = p.m.ghost; g.group.visible = true; const w = gridWorld(p, at); g.group.position.set(w.x, BOARD.surf + 0.004, w.z); g.group.scale.setScalar(BOARD.cs);
+  const g = p.m.ghost; g.group.visible = true; const w = gridWorld(p, at); g.group.position.set(w.x, BOARD.surf + (G.rescue ? 0.004 : 0.006), w.z); g.group.scale.setScalar(BOARD.cs);
   g.fill.material.color.setHex(ok ? 0xfff6d8 : 0xff6a55); g.fill.material.opacity = ok ? 0.62 : 0.4; g.line.material.color.setHex(ok ? 0xffffff : 0xff3b2a);
 }
 function hideGhost(p) { if (p.m && p.m.ghost) { disposeGhost(p); } }
@@ -3422,6 +3432,19 @@ const GUIDE_ARROW_TEX = canvasTex(128, 128, (c) => {
   c.lineWidth = 4; c.strokeStyle = '#fffbe6'; path(); c.stroke();
 });
 const GUIDE_DASH_TEX = canvasTex(64, 16, (c) => { c.clearRect(0, 0, 64, 16); c.fillStyle = '#fff6d6'; roundRectPath(c, 2, 2, 34, 12, 5); c.fill(); c.fillStyle = '#ff9a1a'; roundRectPath(c, 4, 4, 30, 8, 4); c.fill(); }, { repeat: true });
+const guideArrowMat = new THREE.SpriteMaterial({ map: GUIDE_ARROW_TEX, transparent: true, depthWrite: false, depthTest: false });
+const guideDashMat = new THREE.MeshBasicMaterial({ map: GUIDE_DASH_TEX, transparent: true, depthWrite: false });
+function warmBoardOverlays() {
+  // Compile the four input materials before the first tap, with the same
+  // lighting and fog as the main scene, without drawing any extra frames.
+  const stage = new THREE.Scene(); stage.fog = scene.fog;
+  const geo = new THREE.BufferGeometry();
+  for (const child of scene.children) if (child.isLight && child.visible) stage.add(child.clone());
+  stage.add(new THREE.Mesh(geo, dragFill),
+    new THREE.LineLoop(geo, dragLine), new THREE.Mesh(geo, guideDashMat), new THREE.Sprite(guideArrowMat));
+  renderer.compile(stage, camera);
+  renderer.initTexture(GUIDE_ARROW_TEX); renderer.initTexture(GUIDE_DASH_TEX);
+}
 function guideBand(p, width) { // a strip of quads along the outline of a block's shape, in its own cell units, lying flat
   const pts = p.shape.getPoints(6), pos = [], uv = []; let run = 0;
   let area = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; area += a.x * b.y - b.x * a.y; }
@@ -3440,30 +3463,46 @@ function guideGlowOn(p, on, k, col) { // the block's own materials light up
   for (const mat of [m.capMat, m.sideMat, m.armMat, m.limbMat]) { if (!mat || !mat.emissive) continue; if (on) { mat.emissive.copy(col).multiplyScalar(k); } else mat.emissive.setRGB(0, 0, 0); }
 }
 function showGuide() {
-  clearGuideVisuals(); const gd = G.guide; if (!gd || !gd.p || !gd.p.m) return;
+  const gd = G.guide, cached = guideObjs;
+  // Still solve every request. Only reuse the last placement's drawing if
+  // the model and the destination have both survived unchanged.
+  if (cached?.parked && gd?.kind === 'place' && gd.p === cached.p &&
+      gd.p.m?.geo === cached.ghost.geometry && gd.pos?.x === cached.x && gd.pos.y === cached.y) {
+    setPlacementVisible(cached, true);
+    updateGuideObjs(G.time);
+    $('#helpBtn').setAttribute('aria-pressed', 'true');
+    return;
+  }
+  clearGuideVisuals(); if (!gd || !gd.p || !gd.p.m) return;
   const p = gd.p, remove = gd.kind === 'remove';
   const halo = haloMesh(p, remove ? 0xff7040 : 0xffbc31, 0.4); halo.renderOrder = 6;
-  const rimTex = GUIDE_DASH_TEX.clone(); rimTex.needsUpdate = true;
   const ring = new THREE.Mesh(guideBand(p, 0.11), new THREE.MeshBasicMaterial({ color: remove ? 0xff926b : 0xffdf83, transparent: true, depthWrite: false, opacity: 0.8 })); ring.renderOrder = 7; scene.add(ring);
-  const arrow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GUIDE_ARROW_TEX, transparent: true, depthWrite: false, depthTest: false })); arrow.renderOrder = 12; scene.add(arrow);
-  if (remove) arrow.material.rotation = Math.PI; // take it out: the arrow points up, off the board
+  const arrow = new THREE.Sprite(guideArrowMat); arrow.renderOrder = 12; scene.add(arrow);
+  arrow.material.rotation = remove ? Math.PI : 0;
   let target = null, tline = null, seam = null, ghost = null;
   if (gd.kind === 'place' && gd.pos) {
     const w = gridWorld(p, gd.pos);
     target = haloMesh(p, 0xf69122, 0.22); target.position.set(w.x, BOARD.surf + 0.006, w.z); target.scale.setScalar(BOARD.cs);
-    tline = new THREE.Mesh(guideBand(p, 0.09), new THREE.MeshBasicMaterial({ map: rimTex, transparent: true, depthWrite: false })); tline.position.set(w.x, BOARD.surf + 0.014, w.z); tline.scale.setScalar(BOARD.cs); tline.renderOrder = 8; scene.add(tline);
+    tline = new THREE.Mesh(guideBand(p, 0.09), guideDashMat); tline.position.set(w.x, BOARD.surf + 0.014, w.z); tline.scale.setScalar(BOARD.cs); tline.renderOrder = 8; scene.add(tline);
     ghost = new THREE.Mesh(p.m.geo, new THREE.MeshBasicMaterial({ color: 0xffb34d, transparent: true, opacity: 0.12, depthWrite: false })); ghost.position.set(w.x, BOARD.surf, w.z); ghost.scale.setScalar(BOARD.cs); ghost.renderOrder = 5; scene.add(ghost);
   }
   if (gd.kind === 'cut') { seam = seamRibbon(p, gd.seam, true); $('#cutBtn').classList.add('nudge'); }
-  guideObjs = { halo, ring, arrow, target, tline, seam, ghost, rimTex, p, col: new THREE.Color(remove ? 0xff5a28 : 0xffc21a) };
+  guideObjs = { halo, ring, arrow, target, tline, seam, ghost, p, x: gd.pos?.x, y: gd.pos?.y, col: new THREE.Color(remove ? 0xff5a28 : 0xffc21a) };
+  updateGuideObjs(G.time);
   $('#helpBtn').setAttribute('aria-pressed', 'true');
+}
+function setPlacementVisible(o, visible) {
+  o.parked = !visible;
+  for (const m of [o.halo, o.ring, o.arrow, o.target, o.tline, o.ghost]) m.visible = visible;
+  if (!visible) guideGlowOn(o.p, false);
 }
 function clearGuideVisuals() {
   if (guideObjs) {
-    const o = guideObjs; dropMesh(o.halo); dropMesh(o.target); dropMesh(o.ring); dropMesh(o.tline);
-    if (o.arrow) { scene.remove(o.arrow); o.arrow.material.dispose(); }
+    const o = guideObjs; dropMesh(o.halo); dropMesh(o.target); dropMesh(o.ring);
+    if (o.tline) { scene.remove(o.tline); o.tline.geometry.dispose(); }
+    scene.remove(o.arrow);
     if (o.ghost) { scene.remove(o.ghost); o.ghost.material.dispose(); } // the geometry is the block's own
-    if (o.seam) dropMesh(o.seam); if (o.rimTex) o.rimTex.dispose(); if (o.p) guideGlowOn(o.p, false);
+    if (o.seam) dropMesh(o.seam); if (o.p) guideGlowOn(o.p, false);
     guideObjs = null;
   }
   const cb = $('#cutBtn'); if (cb) cb.classList.remove('nudge');
@@ -3478,12 +3517,13 @@ function updateGuideObjs(t) {
   const bob = Math.abs(Math.sin(t * 4.2)) * 0.28, size = clamp(0.5 + Math.max(p.w, p.h) * p.sc * 0.18, 0.5, 0.9);
   o.arrow.position.set(r.position.x, top + 0.45 + size * 0.5 + bob, r.position.z); o.arrow.scale.setScalar(size);
   if (o.target) o.target.material.opacity = 0.18 + 0.08 * pulse;
-  if (o.tline) { o.rimTex.offset.x = -t * 0.9; o.tline.material.opacity = 0.75 + 0.25 * pulse; }
+  if (o.tline) { GUIDE_DASH_TEX.offset.x = -t * 0.9; o.tline.material.opacity = 0.75 + 0.25 * pulse; }
   if (o.ghost) o.ghost.material.opacity = 0.10 + 0.04 * pulse;
   if (o.seam) o.seam.material.opacity = 0.65 + 0.35 * Math.sin(t * 7);
 }
-function hideGuide() {
-  clearGuideVisuals();
+function hideGuide(toggle = false) {
+  if (toggle && !G.rescue && guideObjs?.target) setPlacementVisible(guideObjs, false);
+  else clearGuideVisuals();
   G.guide = null; const hb = $('#helpBtn'); if (hb) hb.setAttribute('aria-pressed', 'false');
 }
 function updateGuide() {
@@ -8043,7 +8083,7 @@ $('#undoBtn').addEventListener('click', () => { SND.unlock(); undo(); });
 $('#helpBtn').addEventListener('click', () => {
   SND.unlock(); if (G.mode !== 'play' || (isFull() && !G.rescue)) return;
   if (G.cut) { if (G.cut.mode === 'anim') return; exitCutMode(); }
-  if (G.guide) { hideGuide(); say(); return; }
+  if (G.guide) { hideGuide(true); say(); return; }
   const h = findHint(G.selected);
   if (h && h.kind === 'stuck') { say(G.rescue ? 'rescue.stuck' : 'hint.stuck', true, 3.2); $('#redoBtn').classList.add('nudge'); SND.nope(); return; }
   if (h && h.kind === 'unknown') { say('hint.unknown', true); return; }
@@ -8365,6 +8405,9 @@ async function prepareBin(extraAttempt = false) {
     binStage = stage;
     for (const it of BINS.items) binLook(it);
     if (G.paused) syncBinMenu();
+    // The extra scene registers a light even while its intensity is zero.
+    // That changes this Three.js version's program keys, even for unlit guides.
+    warmBoardOverlays();
   } catch (err) {
     if (G.level < BIN_UNLOCK_LEVEL) return;
     console.warn('Bin stage unavailable', err);
@@ -8427,6 +8470,7 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 boot(await openClearRecord());
+warmBoardOverlays();
 $('#startBtn').disabled = false;
 requestAnimationFrame(frame);
 // test hooks (harmless in production)
