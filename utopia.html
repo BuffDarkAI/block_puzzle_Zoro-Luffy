@@ -254,26 +254,96 @@ header.long-level #levelLabel{white-space:nowrap}
     top: 0; right: 0; bottom: 0; left: 0;
   }
 }
+/* The same controls remain in place. The badge says where you are and
+   the warm-coloured button names the board that is still waiting. */
+#pauseDlg{background:var(--worldVeil)}
+#pauseDlg .card{padding:0 20px 18px;background:var(--worldPaper);color:var(--worldInk);
+ border-color:var(--worldEdge);box-shadow:0 3px var(--worldEdge),0 17px 46px #3125113d}
+.worldCap{position:relative;isolation:isolate;margin:0 -20px 14px;padding:19px 8px 15px;
+ background:linear-gradient(var(--worldTint),var(--worldPaper));overflow:hidden}
+.worldArt{position:absolute;top:0;left:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+#pauseDlg .worldCap h2{margin:9px 0 0;line-height:1.18;font-size:26px}
+.worldLabel{display:inline-flex;justify-content:center;align-items:center;gap:6px;max-width:100%;
+ background:#fffffff2;border:1.5px solid var(--worldLine);box-shadow:0 2px var(--worldLine);
+ color:var(--worldInk);padding:4px 12px 4px 9px;border-radius:30px;font-size:15px;line-height:1.25;font-weight:850;letter-spacing:-.025em}
+.worldLabel svg,.worldBack svg{flex:none;width:24px;height:24px}
+#pauseDlg #resumeBtn{background:linear-gradient(var(--worldLight),var(--worldAction));box-shadow:0 4px var(--worldShadow);text-shadow:0 1px 2px #0002}
+#pauseDlg #resumeBtn::before{content:"";display:inline-block;border-left:11px solid currentColor;
+ border-top:7px solid transparent;border-bottom:7px solid transparent;margin:0 8px -1px 0}
+#pauseDlg .secondary{color:var(--worldInk);border-color:var(--worldLine)!important;box-shadow:0 3px var(--worldLine)}
+#pauseDlg .worldBack:not([hidden]){display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;min-height:52px;
+ padding:9px 5px;background:#fff4df;color:#7c451d;border-color:#ebca97!important;box-shadow:0 3px #e2b988;
+ font-size:16px;letter-spacing:-.035em;line-height:1.24}
+#pauseDlg .worldBack small{background:white;white-space:nowrap;font-size:12px;letter-spacing:0;padding:3px 6px;border:1px solid #eac899;border-radius:8px}
+#pauseDlg .worldBack span{overflow-wrap:anywhere}
+#pauseDlg #resumeBtn:active,#pauseDlg .secondary:active{transform:translateY(2px);box-shadow:0 1px var(--worldEdge)}
+#pauseDlg .language-setting,#pauseDlg .effects-setting{color:var(--worldMuted)}
+#pauseDlg select{background:var(--worldPaper);border-color:var(--worldLine)}
+#pauseDlg .credit{color:var(--worldMuted)!important;font-weight:500!important}
+#worldArrival{position:absolute;top:10px;left:50%;transform:translateX(-50%);pointer-events:none;
+ z-index:4;width:max-content;max-width:95%;visibility:hidden;opacity:0}
+#worldArrival.shown{animation:worldIn 1.9s ease both}
+@keyframes worldIn{
+ 0%,100%{opacity:0;visibility:hidden;transform:translate(-50%,-11px)}
+ 15%,77%{opacity:1;visibility:visible;transform:translate(-50%,0)}
+}
+@media(prefers-reduced-motion:reduce){
+ #worldArrival.shown{animation:none;visibility:visible;opacity:1}
+ #pauseDlg .card{animation:none}
+}
+@media(max-width:375px){
+ #pauseDlg .worldBack:not([hidden]){gap:5px;font-size:14px}
+ #pauseDlg .worldBack svg{width:19px;height:19px}
+ #pauseDlg .worldBack small{font-size:11px;padding-inline:4px}
+ #pauseDlg .worldLabel{font-size:14px}
+}
+@media(max-width:350px){#pauseDlg .worldBack:not([hidden]){font-size:13px}}
+@media(max-height:620px){
+ #pauseDlg .worldCap{padding:8px;margin-bottom:9px}
+ #pauseDlg .worldCap h2{font-size:21px;margin-top:5px}
+ #pauseDlg button:not([hidden]){padding-block:9px;min-height:41px}
+ #pauseDlg .secondary,#pauseDlg .language-setting,#pauseDlg .effects-setting{margin-top:8px}
+ #pauseDlg .credit{margin-top:9px!important}
+}
+@media(max-height:435px) and (min-width:520px){
+ #pauseDlg .card{width:min(550px,95vw);padding-bottom:10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px;align-items:center}
+ #pauseDlg .worldCap,#pauseDlg .credit{grid-column:1/-1}
+ #pauseDlg .worldCap{display:flex;align-items:center;justify-content:center;gap:12px;padding:9px 4px;margin-bottom:1px}
+ #pauseDlg .worldCap h2{font-size:20px;margin:0}
+ #pauseDlg .worldLabel{font-size:14px}
+ #pauseDlg .secondary,#pauseDlg .language-setting,#pauseDlg .effects-setting,#pauseDlg .credit{margin-top:0!important}
+ #pauseDlg .card button{font-size:14px;padding:7px 3px}
+ #pauseDlg .card .worldBack:not([hidden]){font-size:14px;min-height:41px;padding:6px;gap:5px;grid-column:1/-1}
+ #pauseDlg .effects-options canvas{width:23px;height:23px}
+ #pauseDlg .effects-options span{min-height:32px;font-size:12px;gap:2px}
+ #pauseDlg .effects-setting legend{font-size:12px;padding-bottom:3px}
+ #pauseDlg .language-setting{grid-column:1/-1}
+ #pauseDlg .effects-setting+.language-setting{grid-column:auto}
+}
+body{--worldPaper:#f6fcff;--worldEdge:#a3cce2;--worldLine:#b7dbe8;--worldInk:#154a61;--worldMuted:#386379;--worldTint:#d9f4ff;--worldVeil:#24516c4a;
+ --worldLight:#2caaa7;--worldAction:#03877a;--worldShadow:#12655e}
+.worldCap{background:linear-gradient(#9eddf7,#eafaff 77%,#eff9f7)}
+@media(max-height:435px) and (min-width:520px){
+ #pauseDlg #replayBtn:not([hidden])~.worldBack:not([hidden]){grid-column:auto}
+}
+body header{background:linear-gradient(var(--worldPaper),var(--worldTint));border-color:var(--worldLine);color:var(--worldInk)}
+body #levelLabel{color:var(--worldInk);border-color:var(--worldLine);box-shadow:0 2px var(--worldLine)}
+body nav button{color:var(--worldInk);border-color:var(--worldLine);box-shadow:0 2px var(--worldLine)}
+body footer{background:var(--worldPaper);border-color:var(--worldLine)}
+body #hint{color:var(--worldMuted)}
+@media(max-width:360px){body .brand .logo{display:none}}
 </style>
 </head>
 <body>
+<svg aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute;overflow:hidden"><defs>
+<g id="markHome"><path d="M10 12h26v13h18v29H10z" fill="#ff7a5c" stroke="#b5432c" stroke-width="3.4" stroke-linejoin="round"/><path d="M10 12h26v13h18" fill="none" stroke="#ffb59e" stroke-width="2.4" transform="translate(3 3) scale(.92)"/><circle cx="24" cy="38" r="5.4" fill="#fff"/><circle cx="39" cy="38" r="5.4" fill="#fff"/><circle cx="24.6" cy="39.2" r="2.8" fill="#2a211b"/><circle cx="39.6" cy="39.2" r="2.8" fill="#2a211b"/><path d="M26 46q6 5 12 0" stroke="#2a211b" stroke-width="2.6" fill="none" stroke-linecap="round"/></g>
+<g id="markSky"><circle cx="33" cy="26" r="17" fill="#ffd956" stroke="#cb8326" stroke-width="3"/><path d="M33 2V6M10 26H6M60 26H56M14 8l4 5M51 8l-4 5" stroke="#e09b35" stroke-width="4" stroke-linecap="round"/><path d="M14 54a10 10 0 0 1 0-20 15 15 0 0 1 28-2 12 12 0 1 1 5 22Z" fill="white" stroke="#497ea0" stroke-width="3.2"/><path d="M24 40v3m12-3v3m-9 3q3 4 6 0" stroke="#45697e" stroke-width="3.2" stroke-linecap="round" fill="none"/></g>
+</defs></svg>
 <main>
 <header>
   <div class="brand">
-    <svg class="logo block-logo" viewBox="0 0 64 64" aria-hidden="true"><path d="M10 12h26v13h18v29H10z" fill="#ff4cc2" stroke="#a5207c" stroke-width="3.4" stroke-linejoin="round"/><path d="M13.6 15.6h19v13h18" fill="none" stroke="#ffa3e2" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><path d="M17.6 29.2q5.2 -3.6 10.4 0" stroke="#2a1d15" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M32.4 29.2q5.2 -3.6 10.4 0" stroke="#2a1d15" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse cx="23.6" cy="37.6" rx="5.7" ry="6.4" fill="#fff" stroke="#2a1d15" stroke-width="2"/><circle cx="24.01" cy="38.62" r="3.45" fill="#5b3420"/><circle cx="24.01" cy="38.62" r="1.79" fill="#120a06"/><circle cx="22.50" cy="36.83" r="1.31" fill="#fff"/><circle cx="25.50" cy="40.29" r="0.59" fill="#fff"/><ellipse cx="38.4" cy="37.6" rx="5.7" ry="6.4" fill="#fff" stroke="#2a1d15" stroke-width="2"/><circle cx="38.81" cy="38.62" r="3.45" fill="#5b3420"/><circle cx="38.81" cy="38.62" r="1.79" fill="#120a06"/><circle cx="37.30" cy="36.83" r="1.31" fill="#fff"/><circle cx="40.30" cy="40.29" r="0.59" fill="#fff"/><path d="M26.2 45.2h9.6q0 5.9 -4.8 5.9q-4.8 0 -4.8 -5.9z" fill="#5e1b16" stroke="#2a1d15" stroke-width="1.8" stroke-linejoin="round"/><path d="M28.12 49.92q2.88 -2.48 5.76 0q-0.77 1.30 -2.88 1.30q-2.11 0 -2.88 -1.30z" fill="#ff8d8d"/></svg>
-    <svg class="logo bin-logo" viewBox="0 0 64 64" role="img" data-i18n-aria-label="bin.name">
-      <defs>
-        <linearGradient id="binSteel"><stop stop-color="#87929b"/><stop offset=".27" stop-color="#e6edf0"/><stop offset=".58" stop-color="#aab6bc"/><stop offset="1" stop-color="#737e89"/></linearGradient>
-      </defs>
-      <g stroke="#524a43" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round">
-        <path fill="url(#binSteel)" d="M13 20h38l-3 32q-.4 5-16 5T16 52z"/>
-        <path fill="none" stroke="#6a7178" d="m22 29 1.5 19M32 30v20m10-21-1.5 19"/>
-        <path fill="#afb9bf" d="M24 15v-5q0-3 8-3t8 3v5Z"/>
-        <path fill="url(#binSteel)" d="M9 18c1-8 45-8 46 0v4q-23 4-46 0Z"/>
-        <path fill="none" stroke="#f8fbff" stroke-width="2.5" d="M15 18q7-2.6 16-2"/>
-      </g>
-    </svg>
-    <h1 data-i18n-aria-label="game.title" aria-label="블록 퍼즐 UTOPIA"><span data-i18n="game.base">블록 퍼즐</span><b class="all" aria-hidden="true">UTOPIA</b></h1>
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="#markSky" xlink:href="#markSky"/></svg>
+    <h1 data-i18n="world.utopia">유토피아</h1>
   </div>
   <div id="levelLabel">레벨 1</div>
   <nav>
@@ -283,7 +353,9 @@ header.long-level #levelLabel{white-space:nowrap}
     <button id="pauseBtn" data-i18n-aria-label="pause" aria-label="일시정지" data-i18n-title="pause" title="일시정지"><svg viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" stroke-width="3.2"/></svg></button>
   </nav>
 </header>
-<section id="stage"><canvas id="scene" tabindex="-1"></canvas><div id="fade"></div><button id="skipKiln" type="button" hidden data-i18n="bin.skip">건너뛰기</button>
+<section id="stage"><canvas id="scene" tabindex="-1"></canvas>
+<div class="worldLabel" id="worldArrival" role="status" aria-live="polite"><svg class="" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="#markSky" xlink:href="#markSky"/></svg><span><span class="place"><span data-i18n="world.utopia"></span> · </span><span id="arrivalLevel"></span></span></div>
+<div id="fade"></div><button id="skipKiln" type="button" hidden data-i18n="bin.skip">건너뛰기</button>
 <a id="arcadeFace" href="https://aaffffffffff123-lang.github.io/arcade/" target="_top" data-i18n-aria-label="arcade" aria-label="혐규오락실">
   <svg viewBox="0 0 48 48" aria-hidden="true">
     <path d="M24.00 2.84 C27.19 2.93 30.48 3.49 33.44 4.70 C36.39 5.91 39.79 7.65 41.72 10.08 C43.64 12.51 44.41 16.18 44.97 19.28 C45.53 22.39 45.73 25.72 45.08 28.74 C44.42 31.76 43.07 35.11 41.06 37.40 C39.05 39.69 35.87 41.15 33.03 42.47 C30.19 43.79 27.09 45.14 24.00 45.31 C20.91 45.47 17.40 44.72 14.49 43.46 C11.58 42.19 8.30 40.21 6.54 37.72 C4.78 35.22 4.45 31.57 3.93 28.51 C3.41 25.45 2.76 22.23 3.42 19.37 C4.08 16.52 6.10 13.90 7.91 11.36 C9.72 8.82 11.61 5.56 14.29 4.14 C16.97 2.72 20.81 2.75 24.00 2.84 Z" fill="#221D1F"/>
@@ -304,13 +376,18 @@ header.long-level #levelLabel{white-space:nowrap}
   </div>
 </footer>
 </main>
-<div class="dialog" id="pauseDlg"><div class="card">
-  <p class="sub" id="pauseSub">레벨 1</p><h2 data-i18n="pause">일시정지</h2>
+<div class="dialog" id="pauseDlg" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" aria-describedby="pauseLocation"><div class="card">
+  <div class="worldCap">
+    <svg class="worldArt" aria-hidden="true" viewBox="0 0 330 114" preserveAspectRatio="none"><circle cx="285" cy="21" r="16" fill="#ffe284"/><path d="M-2 30Q-2 18 8 19C17 3 35 13 34 22Q48 21 48 31Z M255 47Q255 38 267 37C270 18 292 20 297 33C300 28 314 29 317 40L334 41V48Z" fill="#fff" opacity=".9"/><path d="M0 75Q39 63 100 100T234 100Q300 58 330 70V114H0" fill="#8dd0a6"/><path d="M0 87Q36 71 86 107L113 114H0 M198 114Q313 98 330 80V114" fill="#51b699"/><path d="M11 90l9 4m267 5 10-4M52 94l6 3m250-11 8-3" stroke="#dcfac5" stroke-width="3" stroke-linecap="round"/></svg>
+    <div class="worldLabel" id="pauseLocation"><svg class="" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="#markSky" xlink:href="#markSky"/></svg><span><span class="place"><span data-i18n="world.utopia"></span> · </span><span id="pauseSub"></span></span></div>
+    <h2 id="pauseTitle" data-i18n="pause">일시정지</h2>
+  </div>
   <button class="primary" id="resumeBtn" data-i18n="resume">계속하기</button>
   <button class="secondary" id="restartBtn" data-i18n="restart">이 판 다시 하기</button>
   <button class="secondary" id="upBtn" hidden data-i18n="bin.up">위로 올라가기</button>
   <button class="secondary" id="replayBtn" hidden data-i18n="replay">지난 판 다시 하기</button>
   <button class="secondary" id="downBtn" hidden data-i18n="bin.down">쓰레기통으로 내려가기</button>
+  <button class="secondary worldBack" type="button" id="worldReturn" hidden><svg class="" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="#markHome" xlink:href="#markHome"/></svg><span data-i18n="paper.back">원래 세계로 돌아가기</span><small></small></button>
   <label class="language-setting">
     <span data-i18n="settings.language">언어</span>
     <select data-language-select>
@@ -13556,6 +13633,8 @@ const blockPuzzleMessages = {
     "settings.language": "언어",
     "settings.auto": "브라우저 언어",
     "level": "레벨 {level}",
+    "world.utopia": "유토피아",
+    "paper.back": "원래 세계로 돌아가기",
     "start": "시작하기",
     "continueLevel": "레벨 {level} 이어하기",
     "pause": "일시정지",
@@ -13631,6 +13710,8 @@ const blockPuzzleMessages = {
     "settings.language": "言語",
     "settings.auto": "ブラウザーの言語",
     "level": "レベル {level}",
+    "world.utopia": "ユートピア",
+    "paper.back": "元の世界に戻る",
     "start": "はじめる",
     "continueLevel": "レベル {level} から再開",
     "pause": "一時停止",
@@ -13706,6 +13787,8 @@ const blockPuzzleMessages = {
     "settings.language": "Language",
     "settings.auto": "Browser language",
     "level": "Level {level}",
+    "world.utopia": "Utopia",
+    "paper.back": "Back to the original world",
     "start": "Start",
     "continueLevel": "Continue level {level}",
     "pause": "Pause",
@@ -13781,6 +13864,8 @@ const blockPuzzleMessages = {
     "settings.language": "语言",
     "settings.auto": "跟随浏览器",
     "level": "第 {level} 关",
+    "world.utopia": "乌托邦",
+    "paper.back": "回到原来的世界",
     "start": "开始游戏",
     "continueLevel": "继续第 {level} 关",
     "pause": "暂停",
@@ -13856,6 +13941,8 @@ const blockPuzzleMessages = {
     "settings.language": "語言",
     "settings.auto": "依瀏覽器設定",
     "level": "第 {level} 關",
+    "world.utopia": "烏托邦",
+    "paper.back": "回到原來的世界",
     "start": "開始遊戲",
     "continueLevel": "繼續第 {level} 關",
     "pause": "暫停",
@@ -21967,6 +22054,21 @@ $('#cutBtn').addEventListener('click', () => {
 function soundUI() { $('#waves').setAttribute('d', SND.on ? 'M15.5 9q2.2 3 0 6M18.5 6.5q4 5.5 0 11' : 'M15.5 9.5l5 5m0-5-5 5'); gameText.bind($('#soundBtn'), SND.on ? 'mute' : 'unmute', {}, 'aria-label'); }
 $('#soundBtn').addEventListener('click', () => { SND.unlock(); SND.toggle(); soundUI(); SND.ui(); });
 soundUI();
+// Non-interactive location label during the existing entry/exit animation.
+const arrival=$('#worldArrival');
+let arrivalTimer=0;
+function dismissArrival(){
+  clearTimeout(arrivalTimer);
+  arrival.classList.remove('shown');
+}
+function announceWorld(level,inBin=false){
+  if(document.hidden||G.paused)return;
+  dismissArrival();
+  gameText.bind($('#arrivalLevel'),inBin?'binLevel':'level',{level});
+  arrival.classList.add('shown');
+  arrivalTimer=setTimeout(dismissArrival,1950);
+}
+stageEl.addEventListener('pointerdown',dismissArrival,{passive:true});
 function syncBinMenu() {
   const btn = $('#downBtn');
   btn.hidden = !(binStage?.visitedBin() && G.level >= BIN_UNLOCK_LEVEL && !G.rescue && !BINW.entering && !BINW.exiting);
@@ -21984,7 +22086,8 @@ function pauseGame() {
   if (G.hold) { const h = G.hold; endDrag(h.lastX, h.lastY, true); }
   if (G.cut && G.cut.stroke) { G.cut.stroke = null; clearCutPreview(); clearTrail(); }
   syncBinMenu();
-  G.paused = true; $('#pauseDlg').classList.add('open'); SND.suspend();
+  dismissArrival();
+  G.paused = true; $('#pauseDlg .card').scrollTop=0; $('#pauseDlg').classList.add('open'); SND.suspend();
 }
 function closeModals() { $('#pauseDlg').classList.remove('open'); $('#redoDlg').classList.remove('open'); $('#pickDlg').classList.remove('open'); }
 function resumeGame() { if (!G.paused) return; G.paused = false; closeModals(); SND.unlock(); last = performance.now(); }
@@ -24905,7 +25008,8 @@ if(!viaPaper) requestAnimationFrame(frame);
 // when folded away. Keep the live scene, including undo and unfinished repairs.
 let paperStarted=false;
 const paperSession=viaPaper ? {
-  prepare(sound){
+  prepare(sound,homeLevel){
+    if(homeLevel)gameText.bind($('#worldReturn small'),'level',{level:homeLevel});
     G.paused=true;
     if(SND.on!==sound){SND.toggle();soundUI();}
     if(G.mode==='title'){
@@ -24933,6 +25037,7 @@ const paperSession=viaPaper ? {
     if(gl.isContextLost())throw new Error('WebGL context lost');
   },
   park(){
+    dismissArrival();
     if(G.hold)endDrag(G.hold.lastX,G.hold.lastY,true);
     paperParked=G.paused=true;
     cancelAnimationFrame(paperFrame);
@@ -24942,6 +25047,7 @@ const paperSession=viaPaper ? {
     if(!paperParked)return;
     if(lastStageW!==stageEl.clientWidth||lastStageH!==stageEl.clientHeight)resize();
     paperParked=G.paused=false;
+    announceWorld(G.level);
     last=performance.now();
     paperFrame=requestAnimationFrame(frame);
     SND.unlock();
