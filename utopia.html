@@ -16684,28 +16684,16 @@ function finishLevelLayout(L) {
 function startIntro(fromTitle) {
   G.mode = 'intro'; G.modeT = 0; G.introCamStarted = false; document.body.classList.add('cinema');
   G.clock++; saveClock(); binLevelStart(); // one more attempt: everything in the bin is one step older
-  const lay = G.layout, S = lay.S;
+  const edges=rvRunEdges();
   for (const p of G.pieces) {
     p.state = 'run'; p.sc = G.rackScale; p.fade = 1;
-    const sp = p.spot; const r = Math.random;
-    const x0 = lay.portrait ? rand(-8, 8) + sp.x * 0.3 : sp.x + rand(-7, 7), z0 = TOWER.Z - rand(16, 32);
-    const side0 = Math.abs(x0) < 0.4 ? (r() < 0.5 ? -1 : 1) : Math.sign(x0), pass = V3(rvLane(side0), 0, TOWER.Z); // round the pile
-    const hb = HEAP.bounds, behind = hb.z0 < -2.4 ? [V3(pass.x, 0, TOWER.Z + hb.z0 - 1.4)] : [], front = hb.z1 > 2.4 ? [V3(pass.x, 0, TOWER.Z + hb.z1 + 1.4)] : [];
-    let pts;
-    if (lay.portrait) {
-      let side = Math.sign(sp.x); if (Math.abs(sp.x) < 0.4) side = r() < 0.5 ? -1 : 1;
-      const lane = side * (S / 2 + 0.8 + r() * 0.45);
-      pts = [V3(x0, 0, z0), ...behind, pass, ...front, V3(lerp(pass.x, lane, 0.55), 0, -S / 2 - 7 - r() * 3), V3(lane, 0, -S / 2 - 1.2), V3(lane, 0, S / 2 + 0.05), V3(sp.x, 0, sp.z)];
-    } else {
-      pts = [V3(x0, 0, z0), ...behind, pass, ...front, V3(lerp(pass.x, sp.x, 0.6) + rand(-1, 1), 0, -S / 2 - 7 - r() * 3), V3(sp.x + rand(-.4, .4), 0, sp.z - 2.2), V3(sp.x, 0, sp.z)];
-    }
-    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'); curve.arcLengthDivisions = 300;
+    const r=Math.random,curve=rvRunRoute(p,edges);
     const Lc = curve.getLength();
     const late = fromTitle === 'tower' ? 0.5 : 0, d0 = rand(0.0, 0.55) + late, Ta = rand(3.6, 4.6) + late;
     const trip = r() < 0.33 ? { at: Lc * rand(0.3, 0.6), dur: 0.72, t: -1 } : null;
     const v = Lc / (Ta - d0 - (trip ? trip.dur * 0.7 : 0));
-    p.run = { curve, L: Lc, v, d0, trip, dist: 0, skid: -1, skidFrom: 0, sepX: 0, sepZ: 0, sweat: r() < 0.45, lastStep: 0 };
-    p.wp.copy(pts[0]); p.heading = 0; p.phase = r() * TAU; setMood(p, 'run');
+    p.run = { curve, L: Lc, v, d0, trip, dist: 0, skid: -1, skidFrom: 0, sepX: 0, sweat: r() < 0.45, lastStep: 0 };
+    p.wp.copy(curve.points[0]); p.heading = 0; p.phase = r() * TAU; setMood(p, 'run');
     p.m.root.visible = true;
   }
   // newcomers that come close to the bin stop and stare at it for a moment; the fuller it is, the longer they stand
@@ -16745,10 +16733,11 @@ function updateRun(p, dt) {
 function placeRunner(p, adv, dt) {
   const R = p.run; const u = clamp(R.dist / R.L);
   const pt = R.curve.getPointAt(u), tg = R.curve.getTangentAt(Math.min(0.999, u + 0.001));
-  const sideX = tg.z, sideZ = -tg.x;
+  // The footwork and other runners can nudge a block sideways, never backwards.
   const weave = (R.skid < 0 && G.modeT > R.d0) ? Math.sin(G.time * 4.2 + p.seed * 3) * 0.16 * (1 - u * 0.8) : 0;
-  p.wp.set(pt.x + sideX * weave + R.sepX, 0, pt.z + sideZ * weave + R.sepZ);
-  R.sepX *= Math.exp(-dt * 2.5); R.sepZ *= Math.exp(-dt * 2.5);
+  const settle=R.skid<0?1:1-easeOut(R.skid/.5);
+  p.wp.set(pt.x + (tg.z*weave + R.sepX)*settle, 0, pt.z);
+  R.sepX *= Math.exp(-dt * 2.5);
   const want = Math.atan2(tg.x, tg.z) * (R.skid < 0 ? 1 : 1 - easeOut(R.skid / 0.5));
   p.heading = lerpAngle(p.heading, want, clamp(dt * 9));
   if (G.modeT >= R.d0) {
@@ -16773,7 +16762,10 @@ function separation(dt) {
   for (let i = 0; i < runners.length; i++) for (let j = i + 1; j < runners.length; j++) {
     const a = runners[i], b = runners[j]; const ra = Math.max(a.w, a.h) * a.sc * 0.5, rb = Math.max(b.w, b.h) * b.sc * 0.5;
     const dx = b.wp.x - a.wp.x, dz = b.wp.z - a.wp.z, d = Math.hypot(dx, dz) || 0.01, min = (ra + rb) * 0.92;
-    if (d < min) { const push = (min - d) * 0.5, nx = dx / d, nz = dz / d; a.run.sepX -= nx * push; a.run.sepZ -= nz * push * 0.4; b.run.sepX += nx * push; b.run.sepZ += nz * push * 0.4; }
+    if (d < min) {
+      const push=(min-d)*.5*(Math.abs(dx)<.01 ? (a.spot.x<=b.spot.x?1:-1) : dx/d);
+      a.run.sepX-=push;b.run.sepX+=push;
+    }
   }
 }
 
@@ -23744,10 +23736,83 @@ function hLandPending(rec){
   const J={kind:'land',phase:'fly',t:0,fly:new THREE.Group(),tray:new THREE.Group(),pieces:[],rec,stand:HEAP.phase==='stand',bodies:[]};
   hUpdateBounds();J.drop=hDropFrame(J);HEAP.job=J;hSettleNow();
 }
-/* the lanes the newcomers run in, round the pile */
-function rvLane(side){
-  const b=HEAP.bounds,edge=side<0?-b.x0:b.x1,r=Math.min(Math.max(3.3,edge+1.1),16);
-  return side*rand(r,r+1.1);
+/* Travel toward the rack in +Z. Keep the actual left and right silhouettes
+   of the debris, so an isolated piece near the tray doesn't push the whole
+   route out to the widest point of the pile. Static bodies are in pile space. */
+function rvRunEdges(){
+  const rows=new Map(),lo=new PHYS.Vec3(),hi=new PHYS.Vec3();
+  function edge(z,left,right){
+    const row=rows.get(z);
+    if(row){row.left=Math.min(row.left,left);row.right=Math.max(row.right,right);}
+    else rows.set(z,{z,left,right});
+  }
+  for(const list of [HEAP.layers,HEAP.levels])for(const L of list){
+    const b=L.body;
+    if(!b)continue;
+    if(!L.runEdges){
+      const ends=new Map();
+      for(let i=0;i<b.shapes.length;i++){
+        b.shapes[i].calculateWorldAABB(b.shapeOffsets[i],b.shapeOrientations[i],lo,hi);
+        for(const z of [Math.floor(lo.z),Math.ceil(hi.z)]){
+          const pair=ends.get(z);
+          if(pair){pair[0]=Math.min(pair[0],lo.x);pair[1]=Math.max(pair[1],hi.x);}
+          else ends.set(z,[lo.x,hi.x]);
+        }
+      }
+      L.runEdges=ends;
+    }
+    for(const [z,[left,right]] of L.runEdges)edge(TOWER.Z+z,left,right);
+  }
+  return [...rows.values()];
+}
+function rvRunRoute(p,edges){
+  const sp=p.spot,half=G.layout.S/2,portrait=G.layout.portrait;
+  const side=sp.x===0?(Math.random()<.5?-1:1):Math.sign(sp.x);
+  const start=Math.min(TOWER.Z-rand(16,32),TOWER.Z+HEAP.bounds.z0-6);
+  const x0=rand(.35,8)+Math.abs(sp.x)*.25;
+  const pad=.5*Math.max(p.w,p.h)*p.sc+rand(.32,.77);
+  const lane=half+pad;
+  const stops=[{z:start,x:x0},{z:sp.z,x:side*sp.x}];
+  for(const row of edges){
+    const x=(side<0?-row.left:row.right)+pad;
+    if(x<=0)continue;
+    stops.push({z:row.z-pad,x},{z:Math.min(row.z+pad,-half-1.25),x});
+  }
+  // Clear the near corner before turning in. A wide screen has its rack on the right.
+  stops.push({z:-half-1,x:lane});
+  if(portrait)stops.push({z:half+.26,x:lane});
+  // The outer hull has no detours into gaps between fallen boards.
+  const hull=[];
+  for(const pt of stops.sort((a,b)=>a.z-b.z||b.x-a.x)){
+    if(pt.z<start||pt.z>sp.z||hull.at(-1)?.z===pt.z)continue;
+    while(hull.length>=2){
+      const a=hull.at(-2),b=hull.at(-1);
+      if((b.x-a.x)*(pt.z-b.z)>(pt.x-b.x)*(b.z-a.z))break;
+      hull.pop();
+    }
+    hull.push(pt);
+  }
+  // Round the corners laterally only. Uniform Z spacing makes the spline's
+  // depth strictly increasing, including between its control points.
+  const n=Math.ceil((sp.z-start)/.55),pts=[];
+  let j=1;
+  for(let i=0;i<=n;i++){
+    const z=lerp(start,sp.z,i/n);
+    while(j<hull.length-1&&hull[j].z<z)j++;
+    const a=hull[j-1],b=hull[j];
+    pts.push(V3(side*lerp(a.x,b.x,(z-a.z)/(b.z-a.z)),0,z));
+  }
+  for(let pass=0;pass<5;pass++){
+    let prev=pts[0].x;
+    for(let i=1;i<n;i++){
+      const x=pts[i].x;
+      pts[i].x=(prev+2*x+pts[i+1].x)*.25;prev=x;
+    }
+  }
+  pts[n].copy(sp);
+  const curve=new THREE.CatmullRomCurve3(pts,false,'catmullrom',.5);
+  curve.arcLengthDivisions=Math.max(300,n*4);
+  return curve;
 }
 
 /* ---------- the bin: only broken boards ever go in ---------- */
