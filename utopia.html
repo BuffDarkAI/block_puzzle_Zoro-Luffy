@@ -13983,8 +13983,8 @@ const lighting=(async()=>{
   }catch{return null;}
 })();
 let lastYield=performance.now();
-async function yieldScene(){
-  if(performance.now()-lastYield<9)return;
+async function yieldScene(budget=9){
+  if(performance.now()-lastYield<budget)return;
   if(window.scheduler?.yield)await scheduler.yield();
   else await new Promise(resolve=>setTimeout(resolve,0));
   lastYield=performance.now();
@@ -22380,10 +22380,16 @@ function rvWoodBox(w,h,d){ // a plain plank: the grain at the same scale as on t
 // How finely timber is drawn: 0 up close; 1 on the fallen heap (fewer curve steps, the same shapes);
 // 2 an old board deep in the heap (plain boxes, the nail heads as dots, no splinters). Set only while the heap builds.
 let RV_LOD=0;
+// Many restored tiles share the same bevel. Cache only low-detail pile rails.
+const rvPileRails=new Map();
 function rvBevel(w,h,d,r=.04){
+  const key=RV_LOD===1?[w,h,d,r].join(','):null;
+  if(key&&rvPileRails.has(key))return rvPileRails.get(key).clone();
   const b=Math.min(.024,h*.25),s=RV_LOD?1:2;
   const g=new THREE.ExtrudeGeometry(roundedRectShape(w-2*b,d-2*b,r),{depth:h-2*b,bevelThickness:b,bevelSize:b,bevelSegments:s,curveSegments:s});
-  g.rotateX(-Math.PI/2);g.translate(0,b-h/2,0);return g;
+  g.rotateX(-Math.PI/2);g.translate(0,b-h/2,0);
+  if(key&&rvPileRails.size<48)rvPileRails.set(key,new THREE.BufferGeometry().copy(g));
+  return g;
 }
 /* ---------- broken wood: a tile splits into convex shards (the Voronoi cells of a few points) ---------- */
 function rvClipHalf(poly,ax,az,bx,bz){ // the part of a convex polygon nearer to a than to b
@@ -23252,7 +23258,7 @@ function hLoosen(J){
 // not screen coordinates: a neighbour hiding a face from view isn't a load.
 function hSurvey(){
   const bins=new Map(),faces=[],cell=(x,z)=>Math.floor(x/2)+Math.floor(z/2)*8192;
-  function add(shapes,f,owner){
+  function add(shapes,f,owner,board){
     const {x,y,z,w}=f.q,inv=f.q.clone().conjugate();
     const xx=1-2*(y*y+z*z),xy=2*(x*y-z*w),xz=2*(x*z+y*w),
       yx=2*(x*y+z*w),yy=1-2*(x*x+z*z),yz=2*(y*z-x*w),
@@ -23262,19 +23268,19 @@ function hSurvey(){
       const u=Math.abs(xx)*a+Math.abs(xy)*b+Math.abs(xz)*d,
         v=Math.abs(yx)*a+Math.abs(yy)*b+Math.abs(yz)*d,
         t=Math.abs(zx)*a+Math.abs(zy)*b+Math.abs(zz)*d;
-      const ob={c,inv,h:s.h,owner,lo:c.y-v,hi:c.y+v};
+      const ob={c,inv,h:s.h,owner,board,lo:c.y-v,hi:c.y+v};
       for(let i=Math.floor((c.x-u)/2);i<=Math.floor((c.x+u)/2);i++)
       for(let j=Math.floor((c.z-t)/2);j<=Math.floor((c.z+t)/2);j++){
         const k=i+j*8192;let list=bins.get(k);if(!list)bins.set(k,list=[]);list.push(ob);
       }
     }
   }
-  function addLevel(L){
+  function addLevel(L,parts){
     const {rec,frames}=L,n=rec.n,cs=INSET/n;
-    add(hTrayShapes(n,rec.area),frames[0],null);
+    add(parts?parts[0].shapes:hTrayShapes(n,rec.area),frames[0],null,rec);
     rec.recs.forEach((r,i)=>{
       const f=frames[i+1],c=rvCrown(r),fr=c.f;
-      add(hPieceShapes(r,n),f,r);
+      add(parts?parts[i+1].shapes:hPieceShapes(r,n),f,r,rec);
       const base=V3((r.px+r.w*.5-n*.5)*cs,BOARD.surf,(r.py+r.h*.5-n*.5)*cs).applyQuaternion(f.q).add(f.p);
       const pt=V3(fr.cx,TOP+c.peak,fr.cz).multiplyScalar(cs).applyQuaternion(f.q).add(base);
       faces.push({r,f,cs,base,pt,up:V3(0,1,0).applyQuaternion(f.q),right:V3(1,0,0).applyQuaternion(f.q),width:fr.w*cs});
@@ -23309,7 +23315,37 @@ function hSurvey(){
     }
     return true;
   }
-  return {addLevel,faces,clear,covered};
+  // On legacy saves, count intersected boards, not every rail, cell and tip.
+  // Require nearby cover just as in play. A distant overhang alone carries no load.
+  function depth(e,p,seen){
+    if(!covered(e,p))return 0;
+    seen.clear();
+    for(const ob of bins.get(cell(p.x,p.z))){
+      if(ob.owner===e.r||ob.hi<p.y+.08||seen.has(ob.board))continue;
+      if(hit(ob,p,UP,Infinity))seen.add(ob.board);
+      if(seen.size>=7)break;
+    }
+    return seen.size;
+  }
+  return {addLevel,faces,clear,covered,depth};
+}
+
+// Old piles have poses but no reliable history of how long a face was covered.
+// Use the median of the same three rays as hBurial. Never undo an injury or
+// reset the sign of a piece that has already been uncovered.
+async function hRestoreDepth({faces,depth}){
+  const edge=V3(),seen=new Set();
+  for(const e of faces){
+    const r=e.r,prev=r.b||0;
+    if(prev<0||prev>=7)continue;
+    const side=e.width*.38;
+    const a=depth(e,e.pt,seen);
+    const b=depth(e,edge.copy(e.pt).addScaledVector(e.right,side),seen);
+    const count=a===b?a:clamp(depth(e,edge.copy(e.pt).addScaledVector(e.right,-side),seen),
+      Math.min(a,b),Math.max(a,b));
+    if(count>prev)r.b=count;
+    await yieldScene(2);
+  }
 }
 function hBurial(J,levels){
   const survey=J.plan?.survey||hSurvey();
@@ -23509,6 +23545,9 @@ function hRememberWood(key,g){
     for(const a of Object.values(geo.attributes))bytes+=a.array.byteLength;
     parts.push({mat:o.material===rvInsetCache?.mat?rvCream:o.material,geo});
   }
+  return hCacheWood(key,parts,bytes);
+}
+function hCacheWood(key,parts,bytes){
   hWoodCache.set(key,{parts,bytes});hWoodBytes+=bytes;
   while(hWoodCache.size>1&&(hWoodCache.size>16||hWoodBytes>12*1024*1024)){
     const k=hWoodCache.keys().next().value;hWoodBytes-=hWoodCache.get(k).bytes;hWoodCache.delete(k);
@@ -23560,26 +23599,47 @@ function* hMergeParts(list){
   g.computeBoundingBox();g.boundingSphere=g.boundingBox.getBoundingSphere(new THREE.Sphere());return g;
 }
 const hFrameM=(f,out=new THREE.Matrix4())=>out.compose(f.p,f.q,V3(1,1,1));
+// Restoring a cold tray used to batch all the timber into JS arrays and then
+// copy it again. Merge straight to the same cached, non-indexed buffers.
+function* hCacheRestoredTray(key,group){
+  const bins=new Map(),parts=[];let bytes=0,count=0;
+  for(const o of group.children){
+    if(!o.isMesh||o.name==='tray-shadow')continue;
+    const mat=o.material===rvInsetCache?.mat?rvCream:o.material;
+    if(!bins.has(mat))bins.set(mat,[]);
+    o.updateMatrix();
+    bins.get(mat).push({geo:o.geometry.index?o.geometry.toNonIndexed():o.geometry,m:o.matrix});
+    if(++count%16===0)yield;
+  }
+  for(const [mat,list] of bins){
+    const geo=yield* hMergeParts(list);
+    for(const a of Object.values(geo.attributes))bytes+=a.array.byteLength;
+    parts.push({mat,geo});yield;
+  }
+  hCacheWood(key,parts,bytes);
+}
 // everything one board leaves on the pile, as geometry in pile space, sorted by material
-function* hLevelParts(L,bins,lod=0){
+function* hLevelParts(L,bins,lod=0,staged=false){
   hSlices.set(L,[]);
   const n=L.rec.n,add=(mat,geo,m,r)=>{if(!bins.has(mat))bins.set(mat,[]);bins.get(mat).push({geo,m,L,r})};
   const tm=hFrameM(L.frames[0]);
   const key=hWoodKey(n,L.rec.area,lod);
-  if(lod>1&&!hWoodCache.has(key)){
-    const group=new THREE.Group(),it=rvTraySteps(group,n,new Set(L.rec.area),false,false,true);
+  if((staged||lod>1)&&!hWoodCache.has(key)){
+    const group=new THREE.Group(),it=rvTraySteps(group,n,new Set(L.rec.area),false,false,true,{loose:staged});
     for(;;){
-      const prev=RV_LOD;RV_LOD=2;
+      const prev=RV_LOD;RV_LOD=lod>1?2:1;
       try{if(it.next().done)break}finally{RV_LOD=prev}
       yield;
     }
-    hRememberWood(key,group);disposeGroup(group);
+    if(staged)yield* hCacheRestoredTray(key,group);
+    else hRememberWood(key,group);
+    disposeGroup(group);
   }
   for(const {mat,geo} of hTrayParts(n,L.rec.area,lod,true))add(mat,geo,tm);
   for(const [i,r] of L.rec.recs.entries()){
     const m=hFrameM(L.frames[L.frames.length>1?i+1:0]).multiply(hPieceMatrix(r,n));
     add(hSlabMat,hSlabGeo(r,lod),m,r);add(hFaceSheet(),hFaceGeo(r),m,r);
-    if(lod>1)yield;
+    if(staged||lod>1)yield;
   }
 }
 function hBuildGroup(levels,shadows,lod=0){
@@ -23587,9 +23647,9 @@ function hBuildGroup(levels,shadows,lod=0){
   do{row=job.next()}while(!row.done);
   return row.value;
 }
-function* hGroupParts(levels,shadows,lod=0){
+function* hGroupParts(levels,shadows,lod=0,staged=false){
   const bins=new Map(),g=new THREE.Group();
-  for(const L of levels){yield* hLevelParts(L,bins,lod);yield}
+  for(const L of levels){yield* hLevelParts(L,bins,lod,staged);yield}
   for(const [mat,list] of bins){
     const geo=yield* hMergeParts(list);let first=0;
     for(const e of list){
@@ -23686,13 +23746,19 @@ function hBuildWreck(staged=false){
   for(const ch of HEAP.chunks)hBuildChunk(ch);
 }
 async function prepareWreck(old){
-  const job=hOldParts(old);
-  while(!job.next().done)await yieldScene();
-  for(const ch of HEAP.chunks){
-    const parts=hGroupParts(ch.levels,true,ch.lod);let row;
-    while(!(row=parts.next()).done)await yieldScene();
-    ch.group=row.value;hBoxOf(ch.group);TOWER.root.add(ch.group);await yieldScene();
+  // Build faces in their final state once. Split even the nearest trays into
+  // cells on cold entry, where the normal in-play wood cache is still empty.
+  async function restoreGroup(holder,levels,lod){
+    const parts=hGroupParts(levels,true,lod,true);let row;
+    while(!(row=parts.next()).done)await yieldScene(4);
+    holder.group=row.value;
+    if(!holder.stand)hBoxOf(holder.group);
+    TOWER.root.add(holder.group);await yieldScene(4);
   }
+  for(const L of HEAP.layers)await restoreGroup(L,[L],0);
+  const job=hOldParts(old);
+  while(!job.next().done)await yieldScene(4);
+  for(const ch of HEAP.chunks)await restoreGroup(ch,ch.levels,ch.lod);
 }
 function hBoxOf(g){ // where a group lies, in pile space, for leaving it out when the camera looks elsewhere
   const box=new THREE.Box3(),b=new THREE.Box3();
@@ -23886,13 +23952,15 @@ function hUpdateBounds(){
   HEAP.bounds=b;
 }
 // Save every part in its own resting pose between moves.
-function hStandLayer(rec,frames){
-  const L=hFallenLevel(rec,frames);L.stand=true;
-  L.group=hBuildGroup([L],true);TOWER.root.add(L.group);return L;
+function hStandLayer(rec,frames,survey){
+  const L=hFallenLevel(rec,frames,survey);L.stand=true;
+  return L; // prepareWreck builds all groups after the depth pass
 }
-function hFallenLevel(rec,frames){
+function hFallenLevel(rec,frames,survey){
   const L={rec,frames};
-  L.body=hStatic([{shapes:hTrayShapes(rec.n,rec.area),frame:frames[0]},...rec.recs.map((r,i)=>({shapes:hPieceShapes(r,rec.n),frame:frames[i+1]}))]);
+  const parts=[{shapes:hTrayShapes(rec.n,rec.area),frame:frames[0]},...rec.recs.map((r,i)=>({shapes:hPieceShapes(r,rec.n),frame:frames[i+1]}))];
+  L.body=hStatic(parts);
+  if(survey)survey.addLevel(L,parts);
   return L;
 }
 /* saving and restoring */
@@ -23902,22 +23970,42 @@ const hUnpack=a=>hFrame(V3(a[0],a[1],a[2]),new THREE.Quaternion(a[3],a[4],a[5],a
 function hSave(pending){
   // Keep progress recoverable even when a detailed pile no longer fits in storage.
   try{if(G.frontier>loadLevel())localStorage.setItem('bp.utopia.level',String(G.frontier));}catch{}
-  const data={v:2,frontier:G.frontier,phase:HEAP.phase,fallDir:HEAP.fallDir||1,
+  const data={v:2,depthV:1,frontier:G.frontier,phase:HEAP.phase,fallDir:HEAP.fallDir||1,
     layers:HEAP.layers.map(L=>({r:L.rec,f:L.frames.map(hPack)})),
     levels:HEAP.levels.map(L=>({r:L.rec,f:L.frames.map(hPack)})),pending:pending||null};
   try{const text=JSON.stringify(data);localStorage.setItem(HEAP.store,text);return localStorage.getItem(HEAP.store)===text}catch(e){return false}
 }
+function hRememberDepth(saved,raw){
+  // Persist the original snapshot without repacking its poses. A normal save
+  // (including a pending landing) wins if it happens before this idle task.
+  const write=()=>{
+    try{
+      if(localStorage.getItem(HEAP.store)!==raw)return;
+      saved.depthV=1;
+      localStorage.setItem(HEAP.store,JSON.stringify(saved));
+    }catch{} // quota or private browsing: keep the original save
+  };
+  if(window.requestIdleCallback)window.requestIdleCallback(write,{timeout:1800});
+  else setTimeout(write,100);
+}
 async function hRestore(){
-  let saved=null;try{saved=JSON.parse(localStorage.getItem(HEAP.store))}catch(e){}
+  let saved=null,raw;try{raw=localStorage.getItem(HEAP.store);saved=JSON.parse(raw)}catch(e){}
   const okF=f=>Number.isSafeInteger(f)&&f>0?f:1;
   const frontier=Math.max(okF(saved?.frontier),okF(loadLevel()));
   if(!saved||(saved.v!==1&&saved.v!==2))return {frontier};
   if(saved.v===1)return {frontier,pending:saved.pending}; // a pile from when there was a plinth: it starts again on the dirt
   try{
     HEAP.phase=saved.phase==='fallen'?'fallen':'stand';HEAP.fallDir=saved.fallDir===-1?-1:1;
-    for(const s of saved.layers||[]){HEAP.layers.push(hStandLayer(s.r,s.f.map(hUnpack)));await yieldScene();}
-    for(const s of saved.levels||[]){HEAP.levels.push(hFallenLevel(s.r,s.f.map(hUnpack)));await yieldScene();}
+    const legacy=saved.depthV!==1;
+    let survey=legacy?hSurvey():null;
+    for(const s of saved.layers||[]){HEAP.layers.push(hStandLayer(s.r,s.f.map(hUnpack),survey));await yieldScene(legacy?3:9)}
+    for(const s of saved.levels||[]){HEAP.levels.push(hFallenLevel(s.r,s.f.map(hUnpack),survey));await yieldScene(legacy?3:9)}
+    if(legacy){
+      await hRestoreDepth(survey);
+      survey=null;
+    }
     await hBuildWreck(true);
+    if(legacy&&!saved.pending)hRememberDepth(saved,raw);
   }catch(e){console.warn('pile',e)}
   hUpdateBounds();
   return {frontier,pending:saved.pending};
