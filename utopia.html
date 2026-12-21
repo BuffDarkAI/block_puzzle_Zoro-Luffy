@@ -20164,7 +20164,9 @@ function flInit() {
 }
 function flAdd(pos, vel, size, ci, tear, depth) {
   flInit(); const L = tear ? FL.tears : FL.drops; if (L.length >= (tear ? 90 : FL.cap)) L.shift();
-  L.push({ p: pos.clone(), v: vel.clone(), s0: size, r: size * (tear || depth ? 0.3 : 0.41), ci, t: 0, depth: depth || 0, wob: Math.random() * TAU });
+  const d = { p: pos.clone(), v: vel.clone(), s0: size, r: size * (tear || depth ? 0.3 : 0.41), ci, t: 0, depth: depth || 0, wob: Math.random() * TAU };
+  if (FL.tag === 'pile' && !tear) { d.pile = true; d.bounce = FL.bounce || 0; hDropPath(d); } // from the pile: where it will come down
+  L.push(d);
 }
 function juiceDrop(pos, ci, vel, size = 0.075) { flAdd(pos, vel, size, ci, false, 0); }
 function tearDrop(pos, vel, size = 0.04) { flAdd(pos, vel, size, -1, true, 0); }
@@ -20173,7 +20175,7 @@ function flLand(d, gy, tear) {
   // Secondary droplets are already drawn around the splash in SPLAT.
   // Keep their bounce without letting them evict a whole pool or play a second drip.
   if (d.depth) return;
-  addPuddle(at, tear ? -1 : d.ci, d.s0 * rand(0.95, 1.6), d.v);
+  if (d.pile) hMudLand(at, d.ci, d.s0); else addPuddle(at, tear ? -1 : d.ci, d.s0 * rand(0.95, 1.6), d.v);
   if (!tear && d.depth < 1 && d.s0 > 0.045 && sp > 2.6) { // it hits hard: a few small droplets jump back out of the splash
     const n = 2 + ((Math.random() * 3) | 0), hv = Math.hypot(d.v.x, d.v.z), dx = hv > 0.2 ? d.v.x / hv : 0, dz = hv > 0.2 ? d.v.z / hv : 0;
     for (let i = 0; i < n; i++) { const a = rand(0, TAU), o = rand(0.5, 1.3); flAdd(at.clone().add(V3(0, 0.015, 0)), V3(Math.cos(a) * o + dx * 0.8, rand(0.7, 1.5), Math.sin(a) * o + dz * 0.8), d.s0 * rand(0.28, 0.42), d.ci, false, d.depth + 1); }
@@ -20187,6 +20189,7 @@ function updateFluid(dt) {
     for (let i = L.length - 1; i >= 0; i--) {
       const d = L[i]; d.t += dt; d.v.y -= 9.5 * dt; d.p.addScaledVector(d.v, dt);
       if(!tear && splashBody(d,dt)) {L.splice(i,1);continue;}
+      if (d.hit && d.t >= d.hit.t) { L.splice(i, 1); hDropHit(d); continue; }
       const gy = juiceSurf(d.p.x, d.p.z);
       if ((d.p.y - d.r <= gy + 0.004 && d.p.y > gy - 0.25) || d.p.y < -0.6 || d.t > 6) { L.splice(i, 1); if (d.t <= 6 && d.p.y >= -0.6) flLand(d, gy, tear); }
     }
@@ -20660,6 +20663,7 @@ const SND = (() => {
       lane.src.stop(lane.end + .002);
     }
   }
+  const PILE_EAR = new THREE.Object3D(); // where a voice from inside the pile seems to come from
   function panOf(p) { if (!p || !p.m) return 0; const v = p.m.root.getWorldPosition(V3()).project(camera); return clamp(v.x * 0.8, -0.9, 0.9); }
   function binPan() { const v = BIN.root.position.clone().project(camera); return clamp(v.x * 0.8, -0.9, 0.9); }
   function distGain(p) { if (!p || !p.m) return 1; const d = camera.position.distanceTo(p.m.root.getWorldPosition(V3())); return clamp(2.2 / (1 + d * 0.11), 0, 1.3); }
@@ -21615,6 +21619,48 @@ const SND = (() => {
       noise(t, 0.001, 0.07, 0.26, 'lowpass', 620, 200, 0.8, { pan, wet: 0.08 });
       for (const [f, g, d] of [[311, .05, .5], [523, .036, .42], [887, .02, .32], [1290, .012, .25]]) tone('sine', f, f * 0.997, t, 0.002, d, g, { pan, wet: 0.25 });
     },
+    // the pile
+    squelch(k = 1) { // the tips of the ones underneath giving way: a wet, dull crush
+      recent.squelch = recent.squelch || []; if (!ready() || !limit('squelch', 2, 160)) return;
+      const t = now(); k = clamp(Number.isFinite(k) ? k : 1, 0.2, 1.4);
+      noise(t, 0.004, 0.16 + 0.08 * k, 0.16 * k, 'lowpass', 720, 240, 1.2, { wet: 0.08 });
+      for (let i = 0; i < 4; i++) noise(t + i * rand(0.015, 0.035), 0.004, rand(0.04, 0.08), 0.1 * k, 'bandpass', rand(380, 620), rand(850, 1300), 4, { wet: 0.08 });
+      for (let i = 0; i < 3; i++) { const tt = t + 0.03 + Math.random() * 0.18, f = rand(380, 620); tone('sine', f * 1.6, f, tt, 0.002, rand(0.05, 0.09), 0.04 * k, { glide: 0.04, wet: 0.14 }); }
+      tone('sine', 150, 68, t, 0.003, 0.14, 0.12 * k, { wet: 0.05 });
+    },
+    pileGroan(pos, k = 1, w = 3) { // a voice from under the boards: dull, and only heard near the pile
+      if (!ready() || G.rescue) return;
+      const g = clamp(1.8 / (1 + camera.position.distanceTo(pos) * 0.2), 0, 1) * k; if (g < 0.06) return;
+      PILE_EAR.position.copy(pos);
+      const p = { seed: Math.abs(pos.x * 7.31 + pos.z * 3.17) % 1, cells: [0, 0, 0, 0, 0], m: { root: PILE_EAR } }, weak = w >= 3;
+      vox(p, { f0: weak ? 250 : 290, dur: weak ? 1.3 : 0.9, vary: 0.12, fs: 1.05,
+        pitch: weak ? [[0, 1.0], [0.4, 1.06], [0.9, 0.9], [1.3, 0.8]] : [[0, 0.95], [0.5, 1.1], [0.9, 1.3]],
+        vowels: [[0, 'eu'], [weak ? 1.3 : 0.9, 'eu']],
+        env: weak ? [[0.15, 0.5], [0.6, 0.7], [1.0, 0.45], [1.3, 0]] : [[0.08, 0.5], [0.5, 0.7], [0.85, 0.8], [0.9, 0]],
+        vib: 40, vibHz: 6, jit: 150, rasp: 0.7, drive: 2.6, breath: 0.4, lp: 620, trem: [9, 0.4], vol: 0.022 * g, wet: 0.32 });
+    },
+    pileBuzz: (() => { // flies over the bottom of the pile, as loud as the camera is near them
+      let nodes = null;
+      return function (onOff, n = 1, k = 1, pos = null) {
+        if (!ctx) return;
+        if (onOff && !nodes) {
+          const g = ctx.createGain(); g.gain.value = 0.0001; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 820; bp.Q.value = 1.2;
+          const am = ctx.createGain(); am.gain.value = 0.7; const amo = ctx.createOscillator(); amo.frequency.value = 17; const amg = ctx.createGain(); amg.gain.value = 0.3; amo.connect(amg); amg.connect(am.gain); amo.start();
+          const oscs = [176, 214, 249, 297].map(f => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const l = ctx.createOscillator(); l.frequency.value = 4 + Math.random() * 9; const lg = ctx.createGain(); lg.gain.value = f * 0.08; l.connect(lg); lg.connect(o.frequency); o.connect(bp); o.start(); l.start(); return [o, l]; });
+          const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+          bp.connect(am); am.connect(g); if (pn) { g.connect(pn); out(pn, 0, 0.12); } else out(g, 0, 0.12);
+          nodes = { g, oscs, amo, pn };
+        }
+        if (!nodes) return;
+        let level = 0.0001;
+        if (onOff && on && pos) {
+          level = Math.max(0.0001, Math.min(0.03, 0.01 + 0.003 * n) * k * clamp(2.4 / (1 + camera.position.distanceTo(pos) * 0.25), 0, 1));
+          if (nodes.pn) { const v = pos.clone().project(camera); nodes.pn.pan.setTargetAtTime(clamp(v.x * 0.8, -0.9, 0.9), ctx.currentTime, 0.3); }
+        }
+        nodes.g.gain.setTargetAtTime(level, ctx.currentTime, 0.25);
+        if (!onOff) { const nd = nodes; nodes = null; setTimeout(() => { try { nd.oscs.forEach(([o, l]) => { o.stop(); l.stop(); }); nd.amo.stop(); } catch (e) { } }, 900); }
+      };
+    })(),
     muffled() { if (!ready()) return; const t = now(), pan = binPan(); for (let i = 0; i < 3; i++) tone('sawtooth', 640 - i * 50, 470 - i * 40, t + i * 0.25, 0.02, 0.2, 0.05, { vib: 9, vibAmt: 20, lp: 520, pan, wet: 0.2 }); },
     buzz: (() => {
       let nodes = null;
@@ -21965,7 +22011,7 @@ const SND = (() => {
       return { peak, rms: Math.sqrt(sum / n), len: last / 44100, err, data: raw ? Array.from(d) : undefined };
     },
   };
-  const MULT = { step: 1.7, pant: 1.8, skid: 3, trip: 4, bonk: 1.9, hop: 2.2, lift: 2.3, place: 2.3, nope: 0.65, undo: 2.4, complete: 1.35, gasp: 3.2, armed: 4, sensor: 2.2, whoosh: 2.2, thud: 1.6, whimper: 2.6, fanfare: 1.1, ui: 3, lidShut: 2.6, motor: 1.5, snipOpen: 1.6, snip: 1.5, tear: 1.25, rip: 1.5, scream: 2.6, yelp: 2.6, groan: 2.6, moan: 2.6, crunch: 2.3, sob: 2.4, drip: 2.2, knock: 2.5, muffled: 3.2, dive: 2, binLand: 2.2, rise: 1.8, kiln: 2.2, sizzle: 1.6, tileLay: 2.3, heartbeat: 1.5, pour: 1.20, chime: 1.4, lidAbove: 3.2, fallWhoosh: 2.0, spent: 2.0, splat: 1.35, murmur: 2.7, cough: 3, sniff: 2.7, sigh: 3.3, mudBlub: 2.4, binCreak: 1.6, moldKnock: 2, glazeSplat: 1.5, pourEnd: 1.15, gulp: 1.85, cheerDrown: 1.7, blop: 1.25, plip: 1.85, screamChorus: 1.8, boil: 1.8, seogeok: 1.6, tteudeuk: 1.6, tteudeukWet: 1.6, fiberPop: 1.8, stretchCreak: 2, rustyCreak: 1.8, dullBite: 1.8, grind: 1.8, slipSqueak: 1.8, wetSquelch: 1.8, toothCrack: 1.8, shardTick: 2, sniffle: 2.4, snotPop: 2.2, sobWail: 2.2 };
+  const MULT = { step: 1.7, pant: 1.8, skid: 3, trip: 4, bonk: 1.9, hop: 2.2, lift: 2.3, place: 2.3, nope: 0.65, undo: 2.4, complete: 1.35, gasp: 3.2, armed: 4, sensor: 2.2, whoosh: 2.2, thud: 1.6, whimper: 2.6, fanfare: 1.1, ui: 3, lidShut: 2.6, motor: 1.5, snipOpen: 1.6, snip: 1.5, tear: 1.25, rip: 1.5, scream: 2.6, yelp: 2.6, groan: 2.6, moan: 2.6, crunch: 2.3, sob: 2.4, drip: 2.2, knock: 2.5, muffled: 3.2, dive: 2, binLand: 2.2, rise: 1.8, kiln: 2.2, sizzle: 1.6, tileLay: 2.3, heartbeat: 1.5, pour: 1.20, chime: 1.4, lidAbove: 3.2, fallWhoosh: 2.0, spent: 2.0, splat: 1.35, murmur: 2.7, cough: 3, sniff: 2.7, sigh: 3.3, mudBlub: 2.4, binCreak: 1.6, moldKnock: 2, glazeSplat: 1.5, pourEnd: 1.15, gulp: 1.85, cheerDrown: 1.7, blop: 1.25, plip: 1.85, screamChorus: 1.8, boil: 1.8, seogeok: 1.6, tteudeuk: 1.6, tteudeukWet: 1.6, fiberPop: 1.8, stretchCreak: 2, rustyCreak: 1.8, dullBite: 1.8, grind: 1.8, slipSqueak: 1.8, wetSquelch: 1.8, toothCrack: 1.8, shardTick: 2, sniffle: 2.4, snotPop: 2.2, sobWail: 2.2, squelch: 1.8, pileGroan: 2.6 };
   // Cut effects share the same transients as the cries. Leave falls, music and the main board alone.
   const BIN_CUT_MIX = {
     tteudeukWet:0.54, dullBite:0.55, wetSquelch:0.60, grind:0.68, slipSqueak:0.62, rustyCreak:0.10,
@@ -23273,6 +23319,7 @@ function rvHammerAt(pos,swing,fade=1,yaw=1.2){
 function rvTick(dt){
   if(G.mode==='rebuild')RB.tick(dt);
   if(HEAP.job)HEAP.tick(dt);
+  hAmbient(dt);
   const f=R.action;
   if(R.hint)GUIDE_DASH_TEX.offset.x=-G.time*.9;
   for(const o of rvMarks.children){
@@ -23480,7 +23527,7 @@ function hBurial(J,levels){
     }
     if((r.b||0)!==prev)hRefreshFace(r);
   }
-  if(!J.instant)hPickReach(J,open,clear);
+  if(!J.instant&&!J.left)hPickReach(J,open,clear);
 }
 
 function hRects(cells){
@@ -23495,6 +23542,490 @@ function hRects(cells){
   }
   return out;
 }
+/* ---------- what the pile does to the ones at the bottom ---------- */
+// The board above rests on the highest points of a block, so those give first.
+// r.fc is how much of a block's height above its face is left standing after its
+// worst press: the tips above that line are flattened, the rest keeps its shape.
+const H_CRUSH=[1,.74,.52,.36,.26];
+const hCrushMemo=new WeakMap();
+function hCrown(r){
+  const c=rvCrown(r);
+  if(!(r.fc<1))return c;
+  const k=Math.max(.2,r.fc),m=hCrushMemo.get(r);
+  if(m&&m.k===k)return m.c;
+  const cap=c.peak+Math.max(0,c.maxH-c.peak)*k,sq=h=>h>cap?cap+(h-cap)*.16:h;
+  const out={...c,cap,maxH:sq(c.maxH),tips:c.tips.map(t=>({...t,h:sq(t.h)})),height:(x,z)=>sq(c.height(x,z))};
+  hCrushMemo.set(r,{k,c:out});return out;
+}
+// Flatten what rose above the crush line and bruise it: darker, wet with its own juice.
+function hCrushGeo(geo,rec,col){
+  const cap=TOP+hCrown(rec).cap,P=geo.attributes.position,N=geo.attributes.normal,j=juiceColor(rec.color);
+  for(let i=0;i<P.count;i++){
+    const y=P.getY(i);if(y<=cap+1e-4)continue;
+    const over=y-cap;P.setY(i,cap+over*.16);
+    if(N){const nx=N.getX(i)*.16,nz=N.getZ(i)*.16,ny=N.getY(i),l=Math.hypot(nx,ny,nz)||1;N.setXYZ(i,nx/l,ny/l,nz/l)}
+    const k=Math.min(1,.4+over*1.5)*.62;
+    col[i*3]=lerp(col[i*3],j.r*.5,k)*.84;col[i*3+1]=lerp(col[i*3+1],j.g*.5,k)*.84;col[i*3+2]=lerp(col[i*3+2],j.b*.5,k)*.84;
+  }
+  P.needsUpdate=true;if(N)N.needsUpdate=true;
+  geo.boundingBox=null;geo.computeBoundingSphere();
+}
+// A moving block whose tips give way gets a lower body at once: what rested on it sinks.
+function hCrushBody(J,it){
+  const old=it.body,n=J.batch[it.li].rec.n,f=hFrameOf(old,hFrame());
+  const b=hBody(hPieceShapes(it.r,n),hPieceMass(it.r),f,{material:MAT.piece,ld:.11,ad:.19});
+  b.velocity.copy(old.velocity);b.angularVelocity.copy(old.angularVelocity);
+  old.removeEventListener('collide',hOnHit);hWorld.removeBody(old);
+  hWorld.addBody(b);b.addEventListener('collide',hOnHit);
+  it.body=b;it.anchor=null;
+  for(const q of J.bodies)q.body.wakeUp?.();
+}
+
+/* juice: squeezed out over the rim of the board the moment the weight comes down, then running off it */
+const DRIPS=[];
+function hSpillMoving(J,it,extra){
+  const r=it.r,row=J.batch[it.li],n=row.rec.n,cs=INSET/n,tray=row.items[0]?.obj;if(!tray)return;
+  tray.updateMatrixWorld(true);
+  const x=(r.px+r.w*.5-n*.5)*cs,z=(r.py+r.h*.5-n*.5)*cs,alongX=Math.abs(x)>=Math.abs(z),sx=Math.sign(x||1),sz=Math.sign(z||1);
+  const out=BOARD.S*.5+.03,span=Math.max(r.w,r.h)*cs*.45,e=extra|0;
+  const nrm=V3(alongX?sx:0,0,alongX?0:sz).transformDirection(tray.matrixWorld);
+  const at=(y,j)=>(alongX?V3(sx*out,y,clamp(z+j,-out,out)):V3(clamp(x+j,-out,out),y,sz*out)).applyMatrix4(tray.matrixWorld);
+  for(let i=0,k=4+Math.min(3,e)*2;i<k;i++)DRIPS.push({at:G.time+rand(0,.18)+(i>3?rand(.15,.5):0),p:at(BOARD.rail+.05,rand(-span,span)),ci:r.color,
+    v:nrm.clone().multiplyScalar(rand(.25,.75)).add(V3(rand(-.12,.12),rand(.05,.35),rand(-.12,.12))),s:rand(.06,.095)});
+  for(let i=0;i<3+Math.min(3,e);i++)DRIPS.push({at:G.time+.45+i*rand(.3,.6),p:at(.05,rand(-span,span)),ci:r.color,s:rand(.05,.075)});
+}
+// Where a drop from the pile comes down: on a board on its way, or on the dirt.
+const _rf=new PHYS.Vec3(),_rt=new PHYS.Vec3(),_rr=new PHYS.RaycastResult(),_ro={skipBackfaces:true};
+function hDropPath(d){
+  const Z=TOWER.root.position.z,p=d.p.clone(),q=V3(),v=d.v.clone(),h=.1;
+  for(let t=0;t<1.8;t+=h){
+    q.copy(p).addScaledVector(v,h);q.y-=4.75*h*h;v.y-=9.5*h;
+    if(q.y<.04)return;
+    _rf.set(p.x,p.y,p.z-Z);_rt.set(q.x,q.y,q.z-Z);
+    if(hWorld.raycastClosest(_rf,_rt,_ro,_rr)&&_rr.body!==hSoil){
+      const s=_rr.distance/Math.max(1e-6,p.distanceTo(q)),n=_rr.hitNormalWorld,w=_rr.hitPointWorld;
+      d.hit={t:t+h*s,x:w.x,y:w.y,z:w.z+Z,nx:n.x,ny:n.y,nz:n.z};return;
+    }
+    p.copy(q);
+  }
+}
+// On a board it soaks in and seeps down through the pile to the dirt; some of it runs on,
+// over the edge and down to the next board.
+function hDropHit(d){
+  const h=d.hit,Z=TOWER.root.position.z,b=d.bounce|0;
+  if(Math.random()<.3)SND.drip&&SND.drip();
+  hMudAdd(h.x+rand(-.25,.25),h.z-Z+rand(-.25,.25),clamp(d.s0*3,.1,.24),d.ci,0,rand(1.5,4));
+  if(b>=4||d.s0<.035||Math.random()<.2)return;
+  let ox=h.nx,oz=h.nz,l=Math.hypot(ox,oz);
+  if(h.ny>.82||l<.05){ox=d.v.x;oz=d.v.z;l=Math.hypot(ox,oz)} // flat: it keeps going the way it came
+  if(l<.05){const a=rand(0,TAU);ox=Math.cos(a);oz=Math.sin(a);l=1}
+  ox/=l;oz/=l;
+  DRIPS.push({at:G.time+rand(.08,.3),p:V3(h.x+ox*.07,h.y+.035,h.z+oz*.07),ci:d.ci,v:V3(ox*rand(.3,.6),.02,oz*rand(.3,.6)),s:d.s0*.88,b:b+1});
+}
+
+/* the mud under the pile: every drop that gets down to the dirt stays there, and darkens */
+const MUD={list:[],max:220,mesh:[],store:'bp.utopia.mud',dirty:false,grow:0,saveAt:0};
+const MUD_COL=new THREE.Color(0x6b4228),ROT_COL=new THREE.Color(0x2e2a18);
+// a pool, not a splash: one soft, lobed blob, thick in the middle and round at the rim
+const MUD_TEX=[0,1].map(v=>{
+  const S=128,r=rngFrom(9100+v*71),cv=makeCanvas(S,S),c=cv.getContext('2d'),cx=S/2,cy=S/2,R=S*.36,n=36,pts=[];
+  for(let i=0;i<n;i++){const a=i/n*TAU,k=.78+r()*.18+.1*Math.sin(a*2+v*3)+.07*Math.sin(a*5+v);pts.push([cx+Math.cos(a)*R*k,cy+Math.sin(a)*R*k])}
+  c.fillStyle='#fff';c.beginPath();c.moveTo((pts[n-1][0]+pts[0][0])/2,(pts[n-1][1]+pts[0][1])/2);
+  for(let i=0;i<n;i++){const p=pts[i],q=pts[(i+1)%n];c.quadraticCurveTo(p[0],p[1],(p[0]+q[0])/2,(p[1]+q[1])/2)}
+  c.closePath();c.fill();
+  const img=c.getImageData(0,0,S,S),A=new Float32Array(S*S),T=new Float32Array(S*S);
+  for(let i=0;i<S*S;i++)A[i]=img.data[i*4+3]/255;
+  for(let pass=0;pass<4;pass++){
+    for(let y=0;y<S;y++)for(let x=0;x<S;x++){let s=0;for(let k=-2;k<=2;k++)s+=A[y*S+clamp(x+k,0,S-1)];T[y*S+x]=s/5}
+    for(let y=0;y<S;y++)for(let x=0;x<S;x++){let s=0;for(let k=-2;k<=2;k++)s+=T[clamp(y+k,0,S-1)*S+x];A[y*S+x]=s/5}
+  }
+  const map=canvasTex(S,S,cc=>{const im=cc.createImageData(S,S);
+    for(let i=0;i<S*S;i++){const h=A[i],shade=.8+.2*(1-smooth(h));im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=Math.round(255*shade);im.data[i*4+3]=Math.round(255*smooth(clamp(h*1.7)))}
+    cc.putImageData(im,0,0)});
+  const nrm=canvasTex(S,S,cc=>{const im=cc.createImageData(S,S),k=3;
+    for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+      const i=y*S+x,hx=A[y*S+Math.min(S-1,x+1)]-A[y*S+Math.max(0,x-1)],hy=A[Math.min(S-1,y+1)*S+x]-A[Math.max(0,y-1)*S+x];
+      const nx=-hx*k,ny=hy*k,l=Math.hypot(nx,ny,1);
+      im.data[i*4]=Math.round((nx/l*.5+.5)*255);im.data[i*4+1]=Math.round((ny/l*.5+.5)*255);im.data[i*4+2]=Math.round((1/l*.5+.5)*255);im.data[i*4+3]=255;
+    }
+    cc.putImageData(im,0,0)});
+  return {map,nrm};
+});
+function hMudMesh(v){
+  if(MUD.mesh[v])return MUD.mesh[v];
+  const T=MUD_TEX[v];
+  const mat=new THREE.MeshStandardMaterial({map:T.map,normalMap:T.nrm,normalScale:new THREE.Vector2(1.1,1.1),roughness:.24,metalness:0,
+    transparent:true,opacity:.93,depthWrite:false,envMap:ENV,envMapIntensity:.5,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  ENV_USERS.push(mat);
+  const m=new THREE.InstancedMesh(SPLAT_GEO,mat,MUD.max),c=new THREE.Color();
+  for(let i=0;i<MUD.max;i++)m.setColorAt(i,c); // before the count drops: the colour buffer is sized by it
+  m.count=0;m.frustumCulled=false;m.renderOrder=1;
+  TOWER.root.add(m);return MUD.mesh[v]=m;
+}
+function hMudDraw(){
+  const M4=new THREE.Matrix4(),q=new THREE.Quaternion(),s=V3(),p=V3(),c=new THREE.Color(),cnt=[0,0];
+  for(const u of MUD.list){
+    const v=u.v?1:0,m=hMudMesh(v),i=cnt[v]++,g=u.g>=1?1:u.g<=0?0:.4+.6*easeOut(u.g),k=Math.max(1e-4,u.r*1.55*g);
+    q.setFromAxisAngle(UP,u.a);p.set(u.x,.004,u.z);s.set(k,1,k*u.sq);
+    m.setMatrixAt(i,M4.compose(p,q,s));
+    c.copy(juiceColor(u.ci)).multiplyScalar(.75).lerp(MUD_COL,Math.min(1,.6+u.age*.15)).lerp(ROT_COL,u.k||0);
+    m.setColorAt(i,c);
+  }
+  for(const v of [0,1]){const m=hMudMesh(v);m.count=cnt[v];m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}
+}
+function hMudAdd(x,z,r,ci,k=0,delay=0){
+  MUD.dirty=true;MUD.saveAt=G.time+2.5;
+  for(const u of MUD.list){
+    if(Math.hypot(u.x-x,u.z-z)<u.r+r){ // it runs into a pool that is already there
+      u.r=Math.min(1.3,Math.sqrt(u.r*u.r+r*r*.6));u.age*=.8;
+      if(u.ci!==ci&&Math.random()<.35)u.ci=ci;u.k=Math.max(u.k||0,k);return u;
+    }
+  }
+  const u={x,z,r,a:rand(0,TAU),sq:rand(.75,1),ci,age:0,k,v:Math.random()<.5?0:1,g:-delay};
+  MUD.list.push(u);MUD.grow++;
+  if(MUD.list.length>MUD.max){ // run the smallest into its nearest neighbour
+    let si=0;for(let i=1;i<MUD.list.length;i++)if(MUD.list[i].r<MUD.list[si].r)si=i;
+    const s=MUD.list.splice(si,1)[0];let best=null,bd=Infinity;
+    for(const o of MUD.list){const d=Math.hypot(o.x-s.x,o.z-s.z);if(d<bd){bd=d;best=o}}
+    if(best)best.r=Math.min(1.3,Math.sqrt(best.r*best.r+s.r*s.r*.5));
+  }
+  return u;
+}
+function hMudLand(at,ci,size){hMudAdd(at.x-TOWER.root.position.x,at.z-TOWER.root.position.z,clamp(size*2,.07,.16),ci)}
+function hMudSave(){MUD.saveAt=0;try{localStorage.setItem(MUD.store,JSON.stringify({v:1,s:MUD.list.map(u=>[+u.x.toFixed(2),+u.z.toFixed(2),+u.r.toFixed(3),+u.a.toFixed(2),+u.sq.toFixed(2),u.ci,+u.age.toFixed(1),+(u.k||0).toFixed(2),u.v?1:0])}))}catch(e){}}
+function hMudLoad(){
+  let d=null;try{d=JSON.parse(localStorage.getItem(MUD.store)||'null')}catch(e){}
+  if(!d||d.v!==1||!Array.isArray(d.s))return;
+  MUD.list=d.s.filter(a=>Array.isArray(a)&&a.length>=9&&a.every(Number.isFinite)).slice(-MUD.max)
+    .map(a=>({x:a[0],z:a[1],r:clamp(a[2],.02,1.3),a:a[3],sq:clamp(a[4],.5,1),ci:((a[5]|0)%PALETTE.length+PALETTE.length)%PALETTE.length,age:clamp(a[6],0,9),k:clamp(a[7]),v:a[8]?1:0,g:1}));
+}
+
+/* footprints of the ones who left: they do not dry either */
+const PRINTS={list:[],max:420,mesh:null,store:'bp.utopia.prints',dirty:false,saveAt:0};
+const PRINT_TEX=canvasTex(64,64,c=>{
+  const g=c.createRadialGradient(32,32,2,32,32,26);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.6,'rgba(255,255,255,.78)');g.addColorStop(1,'rgba(255,255,255,0)');
+  c.fillStyle=g;c.beginPath();c.ellipse(32,33,17,24,0,0,TAU);c.fill();
+  c.fillStyle='rgba(255,255,255,.5)';for(const [x,y,r] of [[23,9,5],[41,10,4],[33,58,6]]){c.beginPath();c.arc(x,y,r,0,TAU);c.fill()} // smeared where it dragged
+});
+function hPrintMesh(){
+  if(PRINTS.mesh)return PRINTS.mesh;
+  const g=new THREE.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);
+  const mat=new THREE.MeshStandardMaterial({map:PRINT_TEX,transparent:true,opacity:.9,depthWrite:false,roughness:.35,metalness:0,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  const m=new THREE.InstancedMesh(g,mat,PRINTS.max),c=new THREE.Color();
+  for(let i=0;i<PRINTS.max;i++)m.setColorAt(i,c);
+  m.count=0;m.frustumCulled=false;m.renderOrder=1;
+  scene.add(m);return PRINTS.mesh=m;
+}
+function hPrintDraw(){
+  const m=hPrintMesh(),M4=new THREE.Matrix4(),q=new THREE.Quaternion(),s=V3(),p=V3(),c=new THREE.Color();
+  PRINTS.list.forEach((u,i)=>{
+    q.setFromAxisAngle(UP,u.a);p.set(u.x,.005,u.z);s.set(u.s*.62,1,u.s);
+    m.setMatrixAt(i,M4.compose(p,q,s));
+    m.setColorAt(i,c.copy(juiceColor(u.ci)).multiplyScalar(.62).lerp(MUD_COL,Math.min(1,.5+u.age*.2)));
+  });
+  m.count=PRINTS.list.length;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;
+}
+function hPrintAdd(x,z,a,s,ci){
+  PRINTS.list.push({x,z,a,s,ci,age:0});if(PRINTS.list.length>PRINTS.max)PRINTS.list.shift();
+  PRINTS.dirty=true;PRINTS.saveAt=G.time+3;
+}
+function hPrintSave(){PRINTS.saveAt=0;try{localStorage.setItem(PRINTS.store,JSON.stringify({v:1,s:PRINTS.list.map(u=>[+u.x.toFixed(1),+u.z.toFixed(1),+u.a.toFixed(1),+u.s.toFixed(2),u.ci,u.age|0])}))}catch(e){}}
+function hPrintLoad(){
+  let d=null;try{d=JSON.parse(localStorage.getItem(PRINTS.store)||'null')}catch(e){}
+  if(!d||d.v!==1||!Array.isArray(d.s))return;
+  PRINTS.list=d.s.filter(a=>Array.isArray(a)&&a.length>=6&&a.every(Number.isFinite)).slice(-PRINTS.max)
+    .map(a=>({x:a[0],z:a[1],a:a[2],s:clamp(a[3],.02,.6),ci:((a[4]|0)%PALETTE.length+PALETTE.length)%PALETTE.length,age:clamp(a[5],0,9)}));
+}
+
+/* who is down there: the faces still covered, and the dead */
+function hFacePoint(L,i){
+  const r=L.rec.recs[i],n=L.rec.n,cs=INSET/n,f=L.frames[i+1],c=rvCrown(r),fr=c.f;
+  const base=V3((r.px+r.w*.5-n*.5)*cs,BOARD.surf,(r.py+r.h*.5-n*.5)*cs).applyQuaternion(f.q).add(f.p);
+  return V3(fr.cx,TOP+c.peak,fr.cz).multiplyScalar(cs).applyQuaternion(f.q).add(base);
+}
+// Just outside the pile, level with a point inside it: where something from in there shows.
+function hOutside(p,pad=.3){
+  const b=HEAP.bounds,cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2;
+  let dx=p.x-cx,dz=p.z-cz;const l=Math.hypot(dx,dz);if(l<1e-3){dx=1;dz=0}else{dx/=l;dz/=l}
+  const tx=dx?(dx>0?b.x1-cx:b.x0-cx)/dx:Infinity,tz=dz?(dz>0?b.z1-cz:b.z0-cz)/dz:Infinity,t=Math.min(tx,tz)+pad;
+  return V3(cx+dx*t,p.y,cz+dz*t);
+}
+const PFLY={list:[],spots:[]};
+function hScanBottom(){
+  const hurt=[],rot=[];
+  for(const L of HEAP.levels.slice(-hRecent).concat(HEAP.layers))L.rec.recs.forEach((r,i)=>{
+    if(!(r.b>0)||!L.frames[i+1])return;
+    const p=hFacePoint(L,i),w=hWear(r);hurt.push({p,w});if(w>=7)rot.push(p);
+  });
+  HEAP.hurt=hurt;
+  PFLY.spots=rot.slice(-5).map(p=>{const o=hOutside(p,.3);o.y=clamp(p.y+.2,.35,4);return o});
+  for(const s of PFLY.spots){ // where the dead lie, what seeps out from under is black
+    let hit=false;
+    for(const u of MUD.list)if(Math.hypot(u.x-s.x,u.z-s.z)<u.r+.5){if((u.k||0)<.8){u.k=.8;MUD.dirty=true}hit=true}
+    if(!hit)hMudAdd(s.x+rand(-.2,.2),s.z+rand(-.2,.2),.4,0,.8);
+  }
+}
+function hFlies(dt){
+  const want=Math.min(15,PFLY.spots.length*3);
+  while(PFLY.list.length<want){
+    const s=new THREE.Sprite(new THREE.SpriteMaterial({map:SPR.fly,transparent:true,depthWrite:false,opacity:0}));s.renderOrder=8;TOWER.root.add(s);
+    PFLY.list.push({s,spot:PFLY.list.length,a:rand(0,TAU),r:rand(.22,.75),h:rand(.05,.6),sp:rand(2.5,5)*(Math.random()<.5?-1:1),ph:rand(0,TAU),op:0});
+  }
+  for(let i=PFLY.list.length-1;i>=0;i--){
+    const f=PFLY.list[i],n=PFLY.spots.length,c=n?PFLY.spots[f.spot%n]:null;f.ph+=dt*13;
+    const leave=i>=want||!c;f.op=clamp(f.op+(leave?-dt*2:dt*2));
+    if(leave&&f.op<=0){TOWER.root.remove(f.s);f.s.material.dispose();PFLY.list.splice(i,1);continue}
+    if(!c)continue;
+    f.a+=f.sp*dt*.6;const r=f.r+Math.sin(f.ph*.21+i)*.1;
+    f.s.position.set(c.x+Math.cos(f.a)*r+Math.sin(f.ph*1.7)*.05,c.y+f.h+Math.sin(f.ph)*.07,c.z+Math.sin(f.a)*r+Math.cos(f.ph*1.3)*.05);
+    f.s.scale.setScalar(.16);f.s.material.opacity=f.op;f.s.material.rotation=Math.sin(f.ph)*.4;
+  }
+}
+
+/* ---------- the one who leaves ---------- */
+// Its reach goes unanswered. It heaves itself out of the pile, drops to the dirt, gets up
+// flattened and walks off, out past where the new ones come running in. Nobody follows it.
+const WALKERS=[];
+function hPieceBox(e){ // around a block in the pile, and the room above it
+  const s=Math.max(e.r.w,e.r.h)*e.cs*.5+.4,c=e.pt;
+  return {x0:c.x-s,x1:c.x+s,y0:c.y-s,y1:c.y+s+1,z0:c.z-s,z1:c.z+s,c};
+}
+function hOverlap(body,b){
+  body.updateAABB();const {lowerBound:l,upperBound:u}=body.aabb;
+  return l.x<b.x1&&u.x>b.x0&&l.y<b.y1&&u.y>b.y0&&l.z<b.z1&&u.z>b.z0;
+}
+function hLeaveStart(J){
+  const R=J.reach,e=R.e,r=e.r;
+  hReachEnd(J);J.reach=null;J.left=true;HEAP.sinceLeave=0;
+  let L=HEAP.levels.find(M=>M.rec.recs.includes(r)),stand=false;
+  if(!L){L=HEAP.layers.find(M=>M.rec.recs.includes(r));stand=!!L}
+  const chOf=M=>HEAP.chunks.find(ch=>ch.levels.includes(M));
+  if(!L||(!stand&&!chOf(L)))return false;
+  // its own board, and the few lying on or against it, come loose; the rest of the pile stays put
+  const loose=[];
+  if(!stand){
+    const box=hPieceBox(e),near=HEAP.levels.slice(-hRecent).filter(M=>M!==L&&M.body&&chOf(M)&&hOverlap(M.body,box))
+      .sort((a,b)=>a.frames[0].p.distanceTo(box.c)-b.frames[0].p.distanceTo(box.c)).slice(0,3);
+    for(const M of [L,...near])loose.push({L:M,ch:chOf(M)});
+  }
+  J.batch=[];J.bodies=[];J.press=new Map();J.pend=new Map();J.pieceOf=new Map();J.cheer=new Set([...J.rec.recs,r]);
+  J.loose=null;J.chunk=null;J.looseList=loose;J.broken=J.crashed=false;J.thud=true;J.pressAt=null;J.pressDue=false;J.newTray=null;
+  J.archived=HEAP.levels.length>0;
+  const survey=hSurvey();
+  for(const M of HEAP.levels.slice(-hRecent))if(!loose.some(q=>q.L===M))survey.addLevel(M);
+  J.plan={survey,meshes:new Map(),queue:[]};
+  for(const {L:M} of loose){hWorld.removeBody(M.body);hHideLoose(M);hFreeLevel(J,M.rec,M.frames)}
+  if(stand){
+    for(const M of HEAP.layers){hWorld.removeBody(M.body);hDisposeGroup(M.group)}
+    for(const M of HEAP.layers)hFreeLevel(J,M.rec,M.frames);
+    HEAP.layers=[];
+  }
+  const it=J.pieceOf.get(r);
+  const S=J.leaving={it,r,cs:e.cs,t:0,dir:R.dir.clone(),lastSq:-1,walker:null,pp:{seed:Math.random(),cells:r.cells,m:{root:it?.obj}}};
+  const off=V3().subVectors(camCur.pos,camCur.target);off.y=0;S.camDir=off.lengthSq()>1e-6?off.normalize():V3(0,0,1);
+  if(it){
+    hFaceUV(it.obj.children[1].geometry,0,3); // teeth gritted
+    it.body.type=PHYS.Body.KINEMATIC;it.body.velocity.set(0,0,0);it.body.angularVelocity.set(0,0,0);
+  }else S.it=null;
+  J.phase='leave';J.t=0;J.clock=0;J.quiet=0;
+  hSync(J);return true;
+}
+function hLeaveTick(J,dt){
+  const S=J.leaving;
+  if(S.it){
+    S.t+=dt;const t=S.t,b=S.it.body;
+    // it heaves itself up and out of its place in jerks, the way the camera found open
+    const go=t<.35?0:(.25+1.45*Math.max(0,Math.sin((t-.35)*8.5)))*(1-.55*smooth((t-1.4)/.5));
+    b.velocity.set(S.dir.x*go,S.dir.y*go,S.dir.z*go);
+    b.angularVelocity.set(Math.sin(t*13)*.3*go,0,Math.cos(t*11)*.3*go);
+    if(go>1.2&&t-S.lastSq>.3){S.lastSq=t;S.it.sq=J.t;S.it.sqA=.75}
+    if(!S.groaned&&t>.35){S.groaned=true;SND.groan&&SND.groan(S.pp)}
+    if(t>1.95)hLeaveStand(J,S);
+  }
+  hMotion(J,dt);
+}
+// Out of the pile: off its board for good.
+function hLeaveStand(J,S){
+  const it=S.it,row=J.batch[it.li],k=row.items.indexOf(it),slab=it.obj.children[0];
+  it.obj.updateMatrixWorld(true);
+  const M=new THREE.Matrix4().multiplyMatrices(it.obj.matrixWorld,it.pm||slab.matrix);
+  it.body.removeEventListener('collide',hOnHit);hWorld.removeBody(it.body);
+  J.bodies.splice(J.bodies.indexOf(it),1);
+  if(k>0){row.items.splice(k,1);row.rec.recs.splice(k-1,1);hPartsMemo.delete(row.rec)}
+  J.pieceOf.delete(S.r);J.press.delete(S.r);J.pend.delete(S.r);
+  hDisposeGroup(it.obj);S.it=null;
+  const w=hWalker(S.r,S.cs,M);WALKERS.push(w);S.walker=w;S.pp.m.root=w.root;
+  for(const q of J.bodies)q.body.wakeUp?.();
+}
+function hWalker(r,cs,M){
+  const col=hTint(r,new THREE.Color(PALETTE[r.color])),root=new THREE.Group(),body=new THREE.Group();root.add(body);
+  const geo=hSlabGeo(r),C=geo.attributes.color,P=geo.attributes.position,j=juiceColor(r.color);
+  for(let i=0;i<C.count;i++){ // stained with what came out of it, most of all low down
+    const k=clamp(.08+.2*(1-P.getY(i)/(TOP+.5))+.07*Math.sin(P.getX(i)*9+P.getZ(i)*7));
+    C.setXYZ(i,lerp(C.getX(i),j.r*.42,k),lerp(C.getY(i),j.g*.42,k),lerp(C.getZ(i),j.b*.42,k));
+  }
+  C.needsUpdate=true;
+  const slab=new THREE.Mesh(geo,hSlabMat),face=new THREE.Mesh(hFaceGeo(r),hFaceSheet());
+  hFaceUV(face.geometry,0,hTileAt(r,3));face.renderOrder=2;body.add(slab,face);
+  const limbMat=new THREE.MeshStandardMaterial({color:col.clone().multiplyScalar(.6),roughness:.5});
+  const armMat=new THREE.MeshStandardMaterial({color:col.clone().multiplyScalar(.84),roughness:.45});
+  const rows={};for(const [x,z] of r.cells)(rows[z]=rows[z]||[]).push(x);
+  const zs=Object.keys(rows).map(Number),zf=Math.max(...zs),zb=Math.min(...zs),legs=[],arms=[];
+  const leg=(cx,cz,sx,front)=>{
+    const p=new THREE.Group();p.position.set(cx+.5-r.w/2+sx*.24,.16,(front?cz+1-.16:cz+.16)-r.h/2);
+    const l=new THREE.Mesh(LIMB_GEO,limbMat);l.scale.set(.095,.3,.095);p.add(l);
+    const ft=new THREE.Mesh(BALL_GEO,limbMat);ft.scale.set(.135,.085,.17);ft.position.y=.3;p.add(ft);
+    p.userData={sx,front,phase:(front?0:Math.PI)+(sx>0?Math.PI:0)};body.add(p);legs.push(p);
+  };
+  leg(Math.min(...rows[zf]),zf,-1,true);leg(Math.max(...rows[zf]),zf,1,true);leg(Math.min(...rows[zb]),zb,-1,false);leg(Math.max(...rows[zb]),zb,1,false);
+  const c=hCrown(r),fr=c.f;
+  for(const s of [-1,1]){
+    const x=clamp(fr.cx+s*(fr.w*.5+.02),-r.w/2+.12,r.w/2-.12),z=fr.cz+fr.w*.1;
+    const p=new THREE.Group();p.position.set(x,TOP+c.height(x,z)-.02,z);
+    const a=new THREE.Mesh(LIMB_GEO,armMat);a.scale.set(.09,.55,.09);p.add(a);
+    const hd=new THREE.Mesh(BALL_GEO,armMat);hd.scale.setScalar(.15);hd.position.y=.57;p.add(hd);
+    p.userData={s};body.add(p);arms.push(p);
+  }
+  const sm=new THREE.MeshBasicMaterial({map:BLOB,color:SHADOW_COLOR,transparent:true,opacity:.42,depthWrite:false});
+  const shadow=new THREE.Mesh(new THREE.PlaneGeometry(1,1),sm);shadow.rotation.x=-Math.PI/2;shadow.renderOrder=1;shadow.visible=false;scene.add(shadow);
+  scene.add(root);
+  const p0=V3(),q0=new THREE.Quaternion(),s0=V3();M.decompose(p0,q0,s0);
+  root.position.copy(p0);root.quaternion.copy(q0);root.scale.setScalar(cs);
+  for(const o of [...legs,...arms])o.scale.setScalar(.001);
+  // where it goes: down off the pile on the side it came out, round it, and away
+  const Z=TOWER.Z,b=HEAP.bounds,cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2,size=Math.max(r.w,r.h)*cs*.5;
+  const g1=hOutside(V3(p0.x,0,p0.z-Z),.9+size);g1.y=0;
+  const side=g1.x>cx+.3?1:g1.x<cx-.3?-1:(Math.random()<.5?-1:1),path=[];
+  if(g1.z>cz-.5)path.push(V3(side>0?b.x1+1.3+size:b.x0-1.3-size,0,cz));
+  path.push(V3(cx+side*rand(3.5,6),0,b.z0-rand(16,22)),V3(cx+side*rand(18,30),0,b.z0-rand(110,130)));
+  g1.z+=Z;for(const q of path)q.z+=Z;
+  const yaw=Math.atan2(path[0].x-g1.x,path[0].z-g1.z),dist=p0.distanceTo(g1);
+  const w={r,cs,root,body,slab,face,legs,arms,shadow,mats:[limbMat,armMat,sm],state:'hop',t:0,p0,q0,g1,
+    qUp:new THREE.Quaternion().setFromAxisAngle(UP,yaw),heading:yaw,dur:clamp(dist/2.4,.6,1.3),hop:.25+.08*dist,
+    path,seg:0,phase:0,step:0,v:rand(.75,.9),home:V3(cx,0,cz+Z),pp:{seed:Math.random(),cells:r.cells,m:{root}}};
+  w.drip=(n,k)=>{
+    FL.tag='pile';
+    for(let i=0;i<n;i++)juiceDrop(root.localToWorld(V3(rand(-.4,.4)*r.w*.5,.12,rand(-.4,.4)*r.h*.5)),r.color,V3(rand(-.3,.3)*k,rand(.1,.6)*k,rand(-.3,.3)*k),rand(.035,.06));
+    FL.tag=null;
+  };
+  return w;
+}
+const _wd=V3(),_we=new THREE.Euler(),_wf=V3(),_wa=V3();
+function hWalkerTick(w,dt){
+  const {root,body,cs}=w;w.t+=dt;
+  if(w.state==='hop'){ // off the pile and down onto the dirt
+    const u=Math.min(1,w.t/w.dur);
+    root.position.lerpVectors(w.p0,w.g1,u);root.position.y=lerp(w.p0.y,0,u*u)+w.hop*4*u*(1-u);
+    root.quaternion.slerpQuaternions(w.q0,w.qUp,smooth(u));
+    if(u>=1){w.state='rest';w.t=0;root.position.y=0;w.shadow.visible=true;SND.squelch&&SND.squelch(.55);w.drip(5,1.4)}
+  }else if(w.state==='rest'){ // flattened where it fell, it gets its legs back under it
+    const u=Math.min(1,w.t/1.1);
+    body.scale.set(1+.12*(1-u),.76+.24*smooth(u),1+.12*(1-u));
+    for(const o of w.legs)o.scale.setScalar(Math.max(.001,smooth((u-.15)/.55)));
+    for(const o of w.arms)o.scale.setScalar(Math.max(.001,smooth((u-.35)/.55)));
+    if(u>=1){w.state='walk';w.t=0;body.scale.set(1,1,1)}
+  }else{
+    _wd.subVectors(w.path[w.seg],root.position).setY(0);const left=_wd.length();
+    if(left<.35){if(++w.seg>=w.path.length)return hWalkerGone(w)}
+    else{
+      const sp=w.v*(.62+.38*Math.abs(Math.sin(w.phase))); // a limp: one step longer than the other
+      root.position.addScaledVector(_wd.normalize(),Math.min(left,sp*dt));
+      let dy=Math.atan2(_wd.x,_wd.z)-w.heading;dy=Math.atan2(Math.sin(dy),Math.cos(dy));w.heading+=dy*Math.min(1,dt*1.8);
+    }
+    w.phase+=dt*5.2;
+    _we.set(.1+Math.sin(w.phase*2)*.03,w.heading,Math.sin(w.phase)*.08,'YXZ');root.quaternion.setFromEuler(_we);
+    body.position.y=Math.abs(Math.sin(w.phase))*.05;
+    const step=Math.floor(w.phase/Math.PI);
+    if(step!==w.step){ // a wet print at every step, fainter the further it gets
+      w.step=step;const d=Math.hypot(root.position.x-w.home.x,root.position.z-w.home.z);
+      if(d<42){const s=step&1?1:-1,f=root.localToWorld(_wf.set(s*Math.min(.3,w.r.w*.25),0,.1*w.r.h));
+        hPrintAdd(f.x,f.z,w.heading+rand(-.15,.15),cs*rand(.34,.4)*(1-d/70),w.r.color)}
+      if(d<30)SND.step&&SND.step(w.pp,.5);
+    }
+    if(w.t<7&&Math.random()<dt*1.6)w.drip(1,.6);
+    if(root.position.distanceTo(camera.position)>146)return hWalkerGone(w);
+  }
+  const walk=w.state==='walk';
+  for(const L of w.legs){
+    const u=L.userData,ph=w.phase+u.phase,sw=walk?Math.sin(ph)*.4:0,lift=walk?Math.max(0,Math.cos(ph))*.22:0;
+    _wd.set(u.sx*.5,-.62+lift,(u.front?.62:-.62)+sw);L.quaternion.setFromUnitVectors(UP,_wd.normalize());
+  }
+  for(const A of w.arms){ // hanging off its top, swinging a little
+    const s=A.userData.s;_wd.set(s*.5,-.2,-.84+Math.sin(w.phase+s)*.12);A.quaternion.setFromUnitVectors(UP,_wd.normalize());
+  }
+  if(w.shadow.visible){
+    const sz=Math.max(w.r.w,w.r.h)*cs*1.15;
+    w.shadow.position.set(root.position.x+.07,.006,root.position.z+.1);w.shadow.scale.set(sz,sz,1);w.shadow.rotation.z=-w.heading;
+  }
+  return true;
+}
+function hWalkerGone(w){
+  scene.remove(w.root);scene.remove(w.shadow);
+  w.slab.geometry.dispose();w.face.geometry.dispose();w.shadow.geometry.dispose();for(const m of w.mats)m.dispose();
+  hPrintSave();return false;
+}
+// The camera stays with it: the pile, and the one going out of it.
+function hLeaveCam(J,dt){
+  const S=J.leaving;if(!S)return;
+  let at=null;
+  if(S.walker)at=S.walker.root.position;
+  else if(S.it){S.it.obj.updateMatrixWorld();at=_wa.setFromMatrixPosition(S.it.obj.matrixWorld)}
+  if(!at)return;
+  const b=HEAP.bounds,top=Math.min(b.top,7);
+  const c=V3((Math.max(b.x0,-5.5)+Math.min(b.x1,5.5))/2,top*.45,(Math.max(b.z0,-5.5)+Math.min(b.z1,5.5))/2+TOWER.Z);
+  const mid=c.clone().lerp(at,.55);mid.y=Math.max(.7,lerp(c.y,at.y,.5));
+  const span=Math.max(5.5,c.distanceTo(at)*1.15+3.2,top*1.25);
+  const aspect=Math.max(.3,camera.aspect||.5),fov=aspect<1.1?39:32,v=Math.tan(fov*Math.PI/360);
+  const dist=span/(2*v*Math.min(1,aspect))*1.05,el=.36;
+  const pos=mid.clone().addScaledVector(S.camDir,dist*Math.cos(el));pos.y+=dist*Math.sin(el);
+  const k=1-Math.exp(-dt*(S.walker?1.4:.9));G.camTo=null;G.camT=1;
+  camCur.pos.lerp(pos,k);camCur.target.lerp(mid,k);camCur.fov=lerp(camCur.fov,fov,k);
+}
+
+/* after every landing, and at the start */
+function hBottomAfter(){
+  HEAP.sinceLeave=(HEAP.sinceLeave??9)+1;
+  for(const u of MUD.list)u.age=Math.min(9,u.age+1);
+  for(const u of PRINTS.list)u.age=Math.min(9,u.age+1);
+  MUD.dirty=PRINTS.dirty=true;hScanBottom();hMudSave();hPrintSave();
+}
+function hBottomLoad(){hMudLoad();hPrintLoad();hScanBottom();hMudDraw();hPrintDraw();MUD.dirty=PRINTS.dirty=false;MUD.saveAt=0}
+
+/* every frame, whatever else is going on */
+const _ga=V3();
+function hAmbient(dt){
+  for(let i=WALKERS.length-1;i>=0;i--)if(hWalkerTick(WALKERS[i],dt)===false)WALKERS.splice(i,1);
+  for(let i=DRIPS.length-1;i>=0;i--){
+    const d=DRIPS[i];if(G.time<d.at)continue;DRIPS.splice(i,1);
+    FL.tag='pile';FL.bounce=d.b|0;
+    juiceDrop(d.p,d.ci,d.v||V3(rand(-.05,.05),-.15,rand(-.05,.05)),d.s||rand(.045,.065));
+    FL.tag=null;FL.bounce=0;
+  }
+  if(MUD.grow){let n=0;for(const u of MUD.list)if(u.g<1){u.g=Math.min(1,u.g+(u.g<0?dt:dt/.4));n++}MUD.grow=n;MUD.dirty=true}
+  if(MUD.dirty){MUD.dirty=false;hMudDraw()}
+  if(PRINTS.dirty){PRINTS.dirty=false;hPrintDraw()}
+  if(MUD.saveAt&&G.time>MUD.saveAt)hMudSave();
+  if(PRINTS.saveAt&&G.time>PRINTS.saveAt)hPrintSave();
+  hFlies(dt);
+  if(G.rescue){SND.pileBuzz&&SND.pileBuzz(false);return}
+  // voices from under the boards: low and dull, and only loud up close
+  HEAP.groanT=(HEAP.groanT??4)-dt;
+  if(HEAP.groanT<=0){
+    const h=(HEAP.hurt||[]).filter(s=>s.w<7),near=camera.position.distanceTo(_ga.set(0,1,TOWER.Z))<20;
+    HEAP.groanT=near?rand(3,6.5):rand(7,15);
+    if(h.length){const s=h[(Math.random()*h.length)|0];SND.pileGroan&&SND.pileGroan(_ga.set(s.p.x,s.p.y,s.p.z+TOWER.Z),1,s.w)}
+  }
+  HEAP.buzzT=(HEAP.buzzT??0)-dt;
+  if(HEAP.buzzT<=0){
+    HEAP.buzzT=.35;const s=PFLY.spots;
+    if(s.length){
+      let best=null,bd=Infinity;
+      for(const p of s){_ga.set(p.x,p.y,p.z+TOWER.Z);const d=_ga.distanceTo(camera.position);if(d<bd){bd=d;best=_ga.clone()}}
+      SND.pileBuzz&&SND.pileBuzz(true,s.length*3,1,best);
+    }else SND.pileBuzz&&SND.pileBuzz(false);
+  }
+}
+
 // collision boxes, in the frame of the board (centre of the square, bottom of the tray)
 function hTrayShapes(n,area){
   const cs=INSET/n,set=new Set(area),cells=area.map(rvXY).filter(([x,y])=>rvInside(x,y,n)),out=[];
@@ -23519,7 +24050,7 @@ function hTrayShapes(n,area){
 }
 function hPieceShapes(rec,n){
   const cs=INSET/n,y0=BOARD.surf+.02*cs,y1=BOARD.surf+TOP*cs,out=[];
-  const {f,rx,rz,peak,tips}=rvCrown(rec);
+  const {f,rx,rz,peak,tips}=hCrown(rec);
   const X=x=>(rec.px+rec.w/2+x-n/2)*cs,Z=z=>(rec.py+rec.h/2+z-n/2)*cs;
   for(const [x,z,i,j] of hRects(rec.cells))out.push({c:[(rec.px+x+i/2-n/2)*cs,(y0+y1)/2,(rec.py+z+j/2-n/2)*cs],h:[i*cs/2-.045*cs,(y1-y0)/2,j*cs/2-.045*cs]});
   if(peak>.035)out.push({c:[X(f.cx),y1+peak*cs/2,Z(f.cz)],h:[rx*cs,peak*cs/2,rz*cs]});
@@ -23634,6 +24165,7 @@ function hSlabGeo(rec,lod=0){
   }
   const geo=base.clone(),col=new Float32Array(geo.attributes.position.count*3),c=hTint(rec,new THREE.Color(PALETTE[rec.color])),side=c.clone().multiplyScalar(.86);
   for(const gr of base.groups){const cc=gr.materialIndex===0?c:side;for(let i=gr.start;i<gr.start+gr.count;i++){col[i*3]=cc.r;col[i*3+1]=cc.g;col[i*3+2]=cc.b}}
+  if(rec.fc<1)hCrushGeo(geo,rec,col);
   geo.setAttribute('color',new THREE.BufferAttribute(col,3));geo.clearGroups();
   return geo;
 }
@@ -24298,7 +24830,13 @@ function hPress(J){
 function hPressShow(J,r,was,d){
   const s=hStageOf(d),it=J.pieceOf.get(r);
   if(!it){hRefreshFace(r,hTileAt(r,s),s);return} // a resting face inside a batch
-  const [slab,face]=it.obj.children,from=slab.userData.stage??hStage(r);
+  const [slab,face]=it.obj.children,crush=H_CRUSH[s]<(r.fc??1)-.01;
+  if(crush){ // its highest points give way under the load
+    r.fc=H_CRUSH[s];hPartsMemo.delete(J.batch[it.li].rec);
+    slab.geometry.dispose();slab.geometry=hSlabGeo(r);slab.userData.stage=hStage(r);
+    hCrushBody(J,it);
+  }
+  const from=slab.userData.stage??hStage(r);
   hFaceUV(face.geometry,0,hTileAt(r,s));
   if(from!==s){
     const a=hTintAt(from,new THREE.Color(PALETTE[r.color])),b=hTintAt(s,new THREE.Color(PALETTE[r.color]));
@@ -24307,6 +24845,7 @@ function hPressShow(J,r,was,d){
     attr.needsUpdate=true;slab.userData.stage=s;
   }
   it.sq=J.t;it.sqA=Math.min(1,.65+.2*(d-was)); // more boards at once, a harder squash
+  if(crush){hSpillMoving(J,it,d-was);SND.squelch&&SND.squelch(.5+.25*(d-was))}
 }
 // Pressed from above: flattened at once, swelling back, then holding the weight with a
 // shiver that fades. Only the moving copy is drawn this way: its body, and the board
@@ -24363,13 +24902,13 @@ function* hCollect(J){
     e.body.removeEventListener('collide',hOnHit);hWorld.removeBody(e.body);
   }
   const levels=J.batch.map(({rec,items})=>({rec,frames:items.map(e=>hFrameOf(e.body))}));
-  const changed=new Set();
-  if(J.loose){
-    const row=levels.shift(),L=J.loose;
-    Object.assign(L,hFallenLevel(row.rec,row.frames));L.aabb=L.runEdges=null;changed.add(J.chunk);
+  const changed=new Set(),loose=J.looseList||(J.loose?[{L:J.loose,ch:J.chunk}]:[]);
+  for(const {L,ch} of loose){
+    const row=levels.shift();
+    Object.assign(L,hFallenLevel(row.rec,row.frames));L.aabb=L.runEdges=null;changed.add(ch);
   }
   yield;
-  hBurial(J,J.plan?(J.loose?[J.loose,...levels]:levels):HEAP.levels.slice(-hRecent).concat(levels));
+  hBurial(J,J.plan?loose.map(q=>q.L).concat(levels):HEAP.levels.slice(-hRecent).concat(levels));
   yield;
   const fallen=levels.some(({frames},i)=>{
     if(!i&&!J.archived)return false;
@@ -24432,9 +24971,9 @@ function hMotion(J,dt){
     // Look at the thud, again shortly after each impact, and now and then while anything slides.
     const since=J.t-(J.pressAt??-9);
     if(J.plan?.survey&&J.thud&&(J.pressDue&&since>.07||J.quiet<.1&&since>.3))hPress(J);
-    hFollow(dt,'drop');
+    if(J.leaving)hLeaveCam(J,dt);else hFollow(dt,'drop');
   }
-  if(J.quiet>.42||J.t>12)hKeep(J);
+  if((J.quiet>.42&&!J.leaving?.it)||J.t>12)hKeep(J);
 }
 HEAP.tick=function(dt){
   const J=HEAP.job;if(!J)return;J.t+=dt;
@@ -24450,10 +24989,15 @@ HEAP.tick=function(dt){
     return;
   }
   if(J.phase==='drop'){hMotion(J,dt);return}
-  if(J.phase==='pack'){hKeep(J);return}
+  if(J.phase==='leave'){hLeaveTick(J,dt);return}
+  if(J.phase==='pack'){if(J.leaving)hLeaveCam(J,dt);hKeep(J);return}
   if(J.phase==='settle'){
     if(J.reach)hReachTick(J);
-    if(J.t>(J.reach?2.62:J.broken?1.1:.88))hDone();
+    if(J.leaving)hLeaveCam(J,dt);
+    // nobody takes the hand: a moment later it goes on its own
+    // (not every time: right after one has gone, the next one gives up and stays)
+    if(J.reach&&!J.left&&J.t>3&&(HEAP.sinceLeave??9)>=2){if(!hLeaveStart(J))hDone();return}
+    if(J.t>(J.left?2.4:J.reach?3.05:J.broken?1.1:.88))hDone();
   }
 };
 // No cutaway. When the debris opens, let the view drift up along the slope
@@ -24470,11 +25014,11 @@ function hPickReach(J,open,clear){
         if(facing<.53||!clear(e,dir))continue;
         const score=facing*2+e.width+.08*hWear(e.r)-.48*e.cover-.28*Math.abs(a+.65)-.25*el;
         if(score<=best)continue;
-        const fr=rvCrown(e.r).f;
+        const fr=hCrown(e.r).f;
         let anchor=null;
         for(const s of [-1,1]){
           const x=clamp(fr.cx+s*(fr.w*.5+.02),-e.r.w/2+.12,e.r.w/2-.12),z=fr.cz+fr.w*.09;
-          const local=V3(x,TOP+rvCrown(e.r).height(x,z)-.012,z);
+          const local=V3(x,TOP+hCrown(e.r).height(x,z)-.012,z);
           const root=local.clone().multiplyScalar(e.cs).applyQuaternion(q).add(e.base);
           if(!clear({...e,pt:root},dir)||!clear({...e,pt:root},e.up))continue;
           const space=s*dir.dot(e.right);
@@ -24531,7 +25075,7 @@ function hReachEnd(J){
 
 function hDone(){
   hReachEnd(HEAP.job);
-  HEAP.job=null;hSave();
+  HEAP.job=null;hSave();hBottomAfter();
   const L=G.replay?G.frontier:G.level+1;G.replay=false;G.picture=null;
   setupLevel(L);startIntro('tower');
 }
@@ -24539,9 +25083,10 @@ function hSettleNow(){
   const J=HEAP.job;if(!J)return;
   J.instant=true;
   if(J.phase==='fly')hDropBodies(J);
+  if(J.phase==='leave'){if(J.leaving?.it)hLeaveStand(J,J.leaving);J.phase='drop'}
   while(J.phase==='drop'){J.t+=1/30;hMotion(J,1/30)}
   if(J.phase==='pack')hKeep(J);
-  hReachEnd(J);HEAP.job=null;hSave();
+  hReachEnd(J);HEAP.job=null;hSave();hBottomAfter();
 }
 // a board that was finished but never put on the pile (the page was closed on the clear card)
 function hLandPending(rec){
@@ -25052,6 +25597,7 @@ function rbFinish(){
 
 async function boot(checkpoint) {
   const H=await hRestore();const L=H.frontier;G.frontier=L;G.clock=loadClock(L);
+  hBottomLoad();
   if(H.pending)hLandPending(H.pending);
   await yieldScene();
   await setupLevel(L,true);
@@ -25139,7 +25685,7 @@ const paperSession=viaPaper ? {
 } : null;
 
 // test hooks (harmless in production)
-window.__bp = { paper:paperSession, revolt: { get tiles(){return [...R.area]}, get goal(){return [...R.goal]}, get R(){return R}, HEAP, RB, hWorld, SCRAP, generate:rvGenerate, solve:rvSolve, repair:rvRepairSolve, square:rvSquare, free:rvFree, places:rvPlaces, levelSpec, fake:hFake, rbStart, hCam, rbCam, hSettleNow, SHAKE, BIG, RB_SCORE, faceVar, drawFace, clearFaceBorder, rvTray, rvRebuild, rvSquare, hBuildWreck, hTrayParts, hSlabGeo, hFaceGeo, hObBlock, hObBoard, hObArrays, hObGeometry, hPieceMatrix, hFrameM, hOldAdd, hBuildChunk, hAgeChunks }, get rescue() { return binStage; }, meatTex: ci => meatTextures(ci), partsFor, sliceBlock, seamRuns, meatCount: () => meatCache.size, G, BINS, TOWER, STAIN, SMEAR, addStain, saveStains, drawSmears, addSmear, juiceBurst, BOARD, nextLevel, updateLift, BOARD_cs: () => BOARD.cs, setupLevel, startIntro, isFull, fits, gridWorld, putDown, startDrop, nextLevel, screenOf, BIN, camera, levelSpec, buildPuzzle, SND, resize, computeLayout, findHint, enterCutMode, chooseCutTarget, startCutFx, seamFromStroke, planeHit, cutPlaneY, saveBin, binLevelStart, towerCam, setCam, setMood, drawFace,
+window.__bp = { paper:paperSession, revolt: { get tiles(){return [...R.area]}, get goal(){return [...R.goal]}, get R(){return R}, HEAP, RB, hWorld, SCRAP, generate:rvGenerate, solve:rvSolve, repair:rvRepairSolve, square:rvSquare, free:rvFree, places:rvPlaces, levelSpec, fake:hFake, rbStart, hCam, rbCam, hSettleNow, SHAKE, BIG, RB_SCORE, faceVar, drawFace, clearFaceBorder, rvTray, rvRebuild, rvSquare, hBuildWreck, hTrayParts, hSlabGeo, hFaceGeo, hObBlock, hObBoard, hObArrays, hObGeometry, hPieceMatrix, hFrameM, hOldAdd, hBuildChunk, hAgeChunks, MUD, PRINTS, WALKERS, PFLY, DRIPS, hCrown, hScanBottom, hMudDraw, hMudAdd, hLeaveStart, hBottomAfter, hWalker, hWalkerTick }, get rescue() { return binStage; }, meatTex: ci => meatTextures(ci), partsFor, sliceBlock, seamRuns, meatCount: () => meatCache.size, G, BINS, TOWER, STAIN, SMEAR, addStain, saveStains, drawSmears, addSmear, juiceBurst, BOARD, nextLevel, updateLift, BOARD_cs: () => BOARD.cs, setupLevel, startIntro, isFull, fits, gridWorld, putDown, startDrop, nextLevel, screenOf, BIN, camera, levelSpec, buildPuzzle, SND, resize, computeLayout, findHint, enterCutMode, chooseCutTarget, startCutFx, seamFromStroke, planeHit, cutPlaneY, saveBin, binLevelStart, towerCam, setCam, setMood, drawFace,
   manual(v) { MANUAL = v; last = performance.now(); },
   advance(sec, fps = 60) { const n = Math.max(1, Math.round(sec * fps)); for (let i = 0; i < n; i++) if (!G.paused) tick(1 / fps); renderer.render(scene, camera); },
   render() { renderer.render(scene, camera); } };
