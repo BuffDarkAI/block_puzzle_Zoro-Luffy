@@ -15892,7 +15892,26 @@ function camMove(to, dur, ease = smoother) { G.camFrom = { pos: camCur.pos.clone
 function updateCam(dt) {
   if (G.camT < 1 && G.camTo) {
     G.camT = Math.min(1, G.camT + dt / G.camDur); const k = G.camEase(G.camT);
-    camCur.pos.lerpVectors(G.camFrom.pos, G.camTo.pos, k); camCur.target.lerpVectors(G.camFrom.target, G.camTo.target, k); camCur.fov = lerp(G.camFrom.fov, G.camTo.fov, k);
+    camCur.target.lerpVectors(G.camFrom.target, G.camTo.target, k);
+    camCur.fov=lerp(G.camFrom.fov,G.camTo.fov,k);
+    if(G.mode==='intro'&&G.introCamStarted&&G.camTo===G.camGame){
+      // Orbit the stationary rack, keeping its projected centre on a straight
+      // line. A position lerp dives inward and then backs away mid-zoom.
+      const A=G.camFrom,B=G.camTo,ref=V3(G.layout.portrait?0:G.layout.rx0+G.layout.regionW/2,0,
+        (G.layout.rz0+G.layout.rackBottom)/2);
+      const pitch=c=>Math.atan2(c.pos.y-c.target.y,c.pos.z-c.target.z);
+      const project=c=>{
+        const a=pitch(c),s=Math.sin(a),v=Math.cos(a),z=ref.z-c.target.z,y=ref.y-c.target.y;
+        const scale=(c.pos.distanceTo(c.target)-z*v-y*s)*Math.tan(c.fov*Math.PI/360);
+        return [(ref.x-c.target.x)/scale,(y*v-z*s)/scale,scale];
+      };
+      const x=project(A),y=project(B),a=lerp(pitch(A),pitch(B),k),s=Math.sin(a),v=Math.cos(a);
+      const scale=1/lerp(1/x[2],1/y[2],k),height=lerp(A.target.y,B.target.y,k);
+      const z=((ref.y-height)*v-lerp(x[1],y[1],k)*scale)/s;
+      const d=scale/Math.tan(camCur.fov*Math.PI/360)+z*v+(ref.y-height)*s;
+      camCur.target.set(ref.x-lerp(x[0],y[0],k)*scale,height,ref.z-z);
+      camCur.pos.copy(camCur.target);camCur.pos.y+=d*s;camCur.pos.z+=d*v;
+    }else camCur.pos.lerpVectors(G.camFrom.pos,G.camTo.pos,k);
   }
   applyCam();
 }
@@ -15922,7 +15941,7 @@ function resize() {
       }
     }
     if (G.mode === 'title') setCam(G.camIntro);
-    else if (G.mode === 'intro') { if (G.introCamStarted && G.camT < 1) G.camTo = G.camGame; else if (G.introCamStarted) setCam(G.camGame); else setCam(G.camIntro); }
+    else if (G.mode === 'intro') { if (G.introCamStarted && G.camT < 1) G.camTo = G.camGame; else if (G.introCamStarted) setCam(G.camGame); else {G.camTo=null;G.camT=1;G.camIntro=rvEntryView();setCam(G.camIntro)} }
     else if (G.mode === 'stack') { const c = HEAP.job?.reach?hReachCamera(HEAP.job.reach):hCam(HEAP.job?.phase||'fly'); if (G.camT < 1) G.camTo = c; else setCam(c); }
     else if (G.mode === 'rebuild') { const c = RB.t < RB.C + .55 ? rbCam() : G.camGame; if (G.camT < 1) G.camTo = c; else setCam(c); }
     else if (G.mode === 'lift') { const tc = towerCam(TOWER.height + (G.lift && !G.lift.landed ? G.lift.d.h : 0)); if (G.camT < 1) G.camTo = tc; else setCam(tc); }
@@ -16701,6 +16720,37 @@ function finishLevelLayout(L) {
 }
 
 /* ---------- 13. intro: the crowd ---------- */
+// Fit a stationary perspective to the actual lanes. Near the rack the
+// runners fill more of the screen than at the far end of the course.
+function rvEntryView(){
+  const portrait=G.layout.portrait, aspect=Math.max(.1,camera.aspect);
+  const fov=portrait?49:38, a=portrait?.60:.43, sin=Math.sin(a), cos=Math.cos(a);
+  const slope=Math.tan(fov*Math.PI/360),cx=portrait?0:G.layout.S*.42;
+  let cz=portrait?0:-5,dist=0;
+  function visit(fn){
+    for(const p of G.pieces){
+      const margin=Math.max(p.w,p.h)*p.sc*.55+.74;
+      for(const v of p.run.curve.points)fn(v,margin);
+      fn(p.spot,margin);
+    }
+    for(const x of [-3.2,3.2])for(const z of [-3.2,3.2])fn({x,z},.25);
+  }
+  for(let i=0;i<4;i++){
+    dist=0;
+    visit((v,r)=>{
+      const z=v.z-cz;
+      dist=Math.max(dist,z*cos+r+Math.max((Math.abs(v.x-cx)+r)/aspect,Math.abs(z*sin)+r)/(slope*.94));
+    });
+    if(i===3)break;
+    let top=-Infinity,bottom=Infinity;
+    visit((v,r)=>{
+      const z=v.z-cz,d=Math.max(.1,dist-z*cos-r);
+      top=Math.max(top,(-z*sin+r)/d);bottom=Math.min(bottom,(-z*sin-r)/d);
+    });
+    cz-=(top+bottom)*.45*dist/sin;
+  }
+  return {target:V3(cx,0,cz),pos:V3(cx,dist*sin,cz+dist*cos),fov};
+}
 function startIntro(fromTitle) {
   G.mode = 'intro'; G.modeT = 0; G.introCamStarted = false; document.body.classList.add('cinema');
   G.clock++; saveClock(); binLevelStart(); // one more attempt: everything in the bin is one step older
@@ -16709,7 +16759,7 @@ function startIntro(fromTitle) {
     p.state = 'run'; p.sc = G.rackScale; p.fade = 1;
     const r=Math.random,curve=rvRunRoute(p,edges);
     const Lc = curve.getLength();
-    const late = fromTitle === 'tower' ? 0.5 : 0, d0 = rand(0.0, 0.55) + late, Ta = rand(3.6, 4.6) + late;
+    const late = fromTitle === 'tower' ? .6 : fromTitle==='restart'?.36:0, d0 = rand(0.0, 0.55) + late, Ta = rand(3.6, 4.6) + late;
     const trip = r() < 0.33 ? { at: Lc * rand(0.3, 0.6), dur: 0.72, t: -1 } : null;
     const v = Lc / (Ta - d0 - (trip ? trip.dur * 0.7 : 0));
     p.run = { curve, L: Lc, v, d0, trip, dist: 0, skid: -1, skidFrom: 0, sepX: 0, minX: -Infinity, maxX: Infinity, sweat: r() < 0.45, lastStep: 0 };
@@ -16725,9 +16775,9 @@ function startIntro(fromTitle) {
     const dur = 0.45 + 0.08 * Math.min(nBin, 10);
     near.forEach((c, i) => { if (i === 0 || (i < 3 && c.d < R0 + 1.6)) c.p.run.flinch = { dur: dur * rand(0.92, 1.08) }; });
   }
-  if (fromTitle === 'restart') { camMove(G.camIntro, 0.85, smoother); G.introCamAt = 1.0; }
-  else if (fromTitle === 'tower') { camMove(G.camIntro, 1.5, smoother); G.introCamAt = 1.75; }
-  else { if (fromTitle !== 'keepcam') setCam(G.camIntro); G.introCamAt = 0.75; G.camTo = null; G.camT = 1; }
+  G.camIntro=rvEntryView();
+  if(fromTitle==='tower'||fromTitle==='restart')camMove(G.camIntro,fromTitle==='tower'?.58:.34,smoother);
+  else {G.camTo=null;G.camT=1;setCam(G.camIntro)}
   refreshStains();
   say(''); controls();
 }
@@ -16758,7 +16808,7 @@ function updateRun(p, dt) {
     let sp = R.v;
     if (R.trip && R.trip.t < 0 && R.dist >= R.trip.at) { R.trip.t = 0; setMood(p, 'dizzy'); SND.trip && SND.trip(p); }
     if (R.trip && R.trip.t >= 0 && R.trip.t < R.trip.dur) { R.trip.t += dt; sp = R.v * (R.trip.t < 0.42 ? 0.55 : 0.05); if (R.trip.t >= R.trip.dur) { setMood(p, 'run'); } }
-    R.dist += sp * dt;
+    R.dist = Math.min(R.L,R.dist + sp * dt);
     if (R.dist >= R.L - 1.5) { R.skid = 0; R.skidFrom = R.dist; SND.skid && SND.skid(p); dustBurst(p.wp, 4, 0.55); }
   } else {
     R.skid += dt; const k = easeOut(R.skid / 0.5); R.dist = lerp(R.skidFrom, R.L, k);
@@ -16773,13 +16823,14 @@ function placeRunner(p, adv, dt) {
   const pt = R.curve.getPointAt(u), tg = R.curve.getTangentAt(Math.min(0.999, u + 0.001));
   // The footwork and other runners can nudge a block sideways, never backwards.
   const weave = (R.skid < 0 && G.modeT > R.d0) ? Math.sin(G.time * 4.2 + p.seed * 3) * 0.16 * (1 - u * 0.8) : 0;
-  const settle=R.skid<0?1:1-easeOut(R.skid/.5);
+  // Fade separation over the last few world units, before the skid.
+  const settle=smooth((R.L-R.dist)/5);
   const {side,low,high,start,dz}=R.curve.lane;
   const i=clamp(Math.floor((pt.z-start)/dz),0,low.length-2),j=i+1;
-  const lo=Math.max(low[i],low[j]),hi=Math.min(high[i],high[j]);
+  const lo=Math.max(-.85,low[i],low[j]),hi=Math.min(.85,high[i],high[j]);
   const sway=tg.z*weave;
-  const prev=R.appliedX||0;
-  const off=side*clamp(side*(sway+clamp(R.sepX,prev-6*dt,prev+6*dt)),lo,hi);
+  const prev=R.appliedX||0,step=Math.min(dt*4,Math.max(0,R.dist-(R.prevDist||0))*.45);R.prevDist=R.dist;
+  const off=side*clamp(side*(sway+clamp(R.sepX,prev-step,prev+step)),lo,hi);
   R.appliedX=off-sway;
   R.minX=(side>0?lo:-hi)-sway;R.maxX=(side>0?hi:-lo)-sway;
   p.wp.set(pt.x+off*settle,0,pt.z);
@@ -20288,7 +20339,10 @@ function updateGame(dt) {
   }
   if (G.mode === 'intro') {
     separation(dt);
-    if (G.modeT > G.introCamAt && !G.introCamStarted) { G.introCamStarted = true; camMove(G.camGame, 3.55, smoother); }
+    // Move into the playing view only once the runners have their feet down.
+    if(!G.introCamStarted && G.pieces.every(p=>p.state!=='run'&&!p.run?.shift)){
+      G.introCamStarted=true;camMove(G.camGame,.88,smoother);
+    }
     let done=true;
     for(const p of G.pieces){
       if(p.run?.shift){rvRackStep(p,dt);done=false}
@@ -22505,7 +22559,9 @@ function rvAt(key,height=BOARD.surf){
   const [x,y]=rvXY(key);return V3((x+.5-G.N*.5)*BOARD.cs,height,(y+.5-G.N*.5)*BOARD.cs);
 }
 // Merge repeated timber parts, keeping their original material and grain.
-function rvBatch(g){
+function rvBatch(g){const it=rvBatchSteps(g);while(!it.next().done){}}
+function* rvBatchSteps(g){
+  let count=0;
   let list=new Map();
   for(const o of g.children)if(o.isMesh&&!o.name&&!o.userData.ownMat){
     if(!list.has(o.material))list.set(o.material,[]);
@@ -22519,6 +22575,7 @@ function rvBatch(g){
       geo.applyMatrix4(o.matrix);
       for(const k in arrays)arrays[k].push(...geo.attributes[k].array);
       geo.dispose();o.geometry.dispose();g.remove(o);
+      if(++count%12===0)yield;
     }
     for(const k in arrays)merged.setAttribute(k,new THREE.Float32BufferAttribute(arrays[k],k==='uv'?2:3));
     const mesh=new THREE.Mesh(merged,mat);mesh.userData.ownMat=!!mat.userData.ownMap;g.add(mesh);
@@ -22529,7 +22586,8 @@ function rvRailOf(n,area,x,y,u,v){ // a rail on the side (u,v) of cell (x,y): [t
   const w=raw?.11:ext?.20:Math.min(.32,cs*.38);
   return {w,h:raw?.24:.385,y:raw?.13:.198,raw,ext};
 }
-function rvTray(g,n,area,shadow=true,cheap=false,plain=false,o={}){
+function rvTray(...args){const it=rvTraySteps(...args);while(!it.next().done){}}
+function* rvTraySteps(g,n,area,shadow=true,cheap=false,plain=false,o={}){
   // o.skip: tiles drawn elsewhere (being smashed); o.noFloor: tiles whose floor is drawn elsewhere (breaking up);
   // o.skipSide: rails drawn elsewhere ('key|u|v', being knocked off); o.loose: keep every part its own mesh.
   // A cell of the board outside the square has nothing of its own: a block on it sticks out through the gap.
@@ -22548,9 +22606,9 @@ function rvTray(g,n,area,shadow=true,cheap=false,plain=false,o={}){
         geo.rotateX(-Math.PI/2);rvMesh(g,geo,cream,a,h+.002,b);
       }
     }
-    rvCellRails(g,n,area,key,cheap,o.skipSide);
+    rvCellRails(g,n,area,key,cheap,o.skipSide);yield;
   }
-  if(!o.loose)rvBatch(g);
+  if(!o.loose)yield* rvBatchSteps(g);
 }
 // Crumbs live in world space. Rebuilding the tray, carrying it away and
 // replacing it with rigid bodies must never regenerate or transport them.
@@ -23149,7 +23207,7 @@ for(const [a,b,f,r] of [['tray','dirt',.55,.04],['piece','dirt',.62,.05],['tray'
 const hSoil=new PHYS.Body({mass:0,shape:new PHYS.Plane(),material:MAT.dirt});hSoil.quaternion.setFromEuler(-Math.PI/2,0,0);hWorld.addBody(hSoil);
 // no plinth: the finished boards go straight down on the dirt
 TOWER.height=0;TOWER.shadow.visible=false;
-const HEAP={phase:'stand',layers:[],levels:[],chunks:[],banks:[],keep:30,mid:18,oldStep:24,oldCap:192,fullLod:1,job:null,bounds:{x0:-3,x1:3,z0:-3,z1:3,top:0},store:'bp.utopia.heap'};
+const HEAP={phase:'stand',layers:[],levels:[],chunks:[],banks:[],keep:30,mid:18,oldStep:24,fullLod:1,job:null,bounds:{x0:-3,x1:3,z0:-3,z1:3,top:0},store:'bp.utopia.heap'};
 const _hv=V3(),_hq=new THREE.Quaternion();
 // Keep collisions with the infinite floor and moving pieces unchanged. A scattered
 // layer has one enormous bounding sphere centred on the origin. Its box is tighter.
@@ -23471,10 +23529,15 @@ function hTrayParts(n,area,lod=0,borrow=false){
 }
 // All pile transforms are rigid, with only the pieces scaled uniformly.
 function hMerge(list){
+  const it=hMergeParts(list);let row;
+  do{row=it.next()}while(!row.done);
+  return row.value;
+}
+function* hMergeParts(list){
   let size=0;for(const e of list)size+=e.geo.attributes.position.count;
   const P=new Float32Array(size*3),N=new Float32Array(size*3),U=new Float32Array(size*2),
     C=list.some(e=>e.geo.attributes.color)?new Float32Array(size*3):null;
-  let start=0;
+  let start=0,limit=4096;
   for(const {geo,m} of list){
     const attr=geo.attributes,p=attr.position.array,n=attr.normal.array,off=start*3;
     if(attr.uv)U.set(attr.uv.array,start*2);
@@ -23489,6 +23552,7 @@ function hMerge(list){
       }
     }
     start+=attr.position.count;
+    if(start>=limit){limit=start+4096;yield}
   }
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('normal',new THREE.BufferAttribute(N,3));g.setAttribute('uv',new THREE.BufferAttribute(U,2));
@@ -23497,15 +23561,26 @@ function hMerge(list){
 }
 const hFrameM=(f,out=new THREE.Matrix4())=>out.compose(f.p,f.q,V3(1,1,1));
 // everything one board leaves on the pile, as geometry in pile space, sorted by material
-function hLevelParts(L,bins,lod=0){
+function* hLevelParts(L,bins,lod=0){
   hSlices.set(L,[]);
   const n=L.rec.n,add=(mat,geo,m,r)=>{if(!bins.has(mat))bins.set(mat,[]);bins.get(mat).push({geo,m,L,r})};
   const tm=hFrameM(L.frames[0]);
+  const key=hWoodKey(n,L.rec.area,lod);
+  if(lod>1&&!hWoodCache.has(key)){
+    const group=new THREE.Group(),it=rvTraySteps(group,n,new Set(L.rec.area),false,false,true);
+    for(;;){
+      const prev=RV_LOD;RV_LOD=2;
+      try{if(it.next().done)break}finally{RV_LOD=prev}
+      yield;
+    }
+    hRememberWood(key,group);disposeGroup(group);
+  }
   for(const {mat,geo} of hTrayParts(n,L.rec.area,lod,true))add(mat,geo,tm);
-  L.rec.recs.forEach((r,i)=>{
+  for(const [i,r] of L.rec.recs.entries()){
     const m=hFrameM(L.frames[L.frames.length>1?i+1:0]).multiply(hPieceMatrix(r,n));
     add(hSlabMat,hSlabGeo(r,lod),m,r);add(hFaceSheet(),hFaceGeo(r),m,r);
-  });
+    if(lod>1)yield;
+  }
 }
 function hBuildGroup(levels,shadows,lod=0){
   const job=hGroupParts(levels,shadows,lod);let row;
@@ -23514,9 +23589,9 @@ function hBuildGroup(levels,shadows,lod=0){
 }
 function* hGroupParts(levels,shadows,lod=0){
   const bins=new Map(),g=new THREE.Group();
-  for(const L of levels){hLevelParts(L,bins,lod);yield}
+  for(const L of levels){yield* hLevelParts(L,bins,lod);yield}
   for(const [mat,list] of bins){
-    const geo=hMerge(list);let first=0;
+    const geo=yield* hMergeParts(list);let first=0;
     for(const e of list){
       const end=first+e.geo.attributes.position.count,r=e.r;
       hSlices.get(e.L).push({g:geo,first,end});
@@ -23557,10 +23632,36 @@ function hAddWreck(L,defer,idx=HEAP.levels.length-1){
   hBuildChunk(ch);hAgeChunks();
 }
 function hBuildChunk(ch){hDisposeGroup(ch.group);ch.group=hBuildGroup(ch.levels,true,ch.lod);hBoxOf(ch.group);TOWER.root.add(ch.group)}
-function hAgeChunks(){
-  const n=HEAP.levels.length;
-  for(const ch of HEAP.chunks)if(ch.lod<2&&ch.levels.length>=6&&ch.levels[5].idx<n-HEAP.keep){ch.lod=2;hBuildChunk(ch)}
-  const old=hTakeOld();if(old.length)hOldAdd(old);
+// Migration is visual only. Keep the source groups visible until their
+// complete replacement can be attached in the same frame.
+let hMigration=null,hDirty=false;
+function hAgeChunks(){hDirty=true}
+function hPumpMigration(){
+  if(!hDirty&&!hMigration)return;
+  const until=performance.now()+2;
+  do{
+    if(!hMigration){hDirty=false;hMigration=hMigrate()}
+    if(hMigration.next().done)hMigration=null;
+  }while((hDirty||hMigration)&&performance.now()<until);
+}
+function* hMigrate(){
+  const n=HEAP.levels.length,per=HEAP.oldStep/6;
+  for(const ch of HEAP.chunks){
+    if(ch.lod>=2||ch.levels.length<6||ch.levels[5].idx>=n-HEAP.keep)continue;
+    const next=yield* hGroupParts(ch.levels,true,2);
+    hBoxOf(next);
+    const prev=ch.group;ch.lod=2;ch.group=next;TOWER.root.add(next);
+    hDisposeGroup(prev);yield;
+  }
+  while(HEAP.chunks.length>per){
+    const src=HEAP.chunks.slice(0,per);
+    if(src.some(c=>c.lod<2)||src[per-1].levels[5].idx>=n-HEAP.keep-HEAP.mid)break;
+    const levels=[];for(const ch of src)levels.push(...ch.levels);
+    yield* hBankParts(levels);
+    HEAP.chunks.splice(0,per);
+    for(const ch of src)hDisposeGroup(ch.group);
+    yield;
+  }
 }
 function hTakeOld(){ // whole runs of plain chunks old enough to go into the old banks
   const n=HEAP.levels.length,per=HEAP.oldStep/6,out=[];
@@ -23572,6 +23673,7 @@ function hTakeOld(){ // whole runs of plain chunks old enough to go into the old
   return out;
 }
 function hBuildWreck(staged=false){
+  hMigration=null;hDirty=false;
   for(const ch of HEAP.chunks){hDisposeGroup(ch.group);ch.group=null}
   for(const bk of HEAP.banks)hDisposeGroup(bk.group);
   HEAP.banks=[];HEAP.chunks=[];
@@ -23584,8 +23686,13 @@ function hBuildWreck(staged=false){
   for(const ch of HEAP.chunks)hBuildChunk(ch);
 }
 async function prepareWreck(old){
-  while(old.length){hOldAdd(old.splice(0,HEAP.oldStep));await yieldScene();}
-  for(const ch of HEAP.chunks){hBuildChunk(ch);await yieldScene();}
+  const job=hOldParts(old);
+  while(!job.next().done)await yieldScene();
+  for(const ch of HEAP.chunks){
+    const parts=hGroupParts(ch.levels,true,ch.lod);let row;
+    while(!(row=parts.next()).done)await yieldScene();
+    ch.group=row.value;hBoxOf(ch.group);TOWER.root.add(ch.group);await yieldScene();
+  }
 }
 function hBoxOf(g){ // where a group lies, in pile space, for leaving it out when the camera looks elsewhere
   const box=new THREE.Box3(),b=new THREE.Box3();
@@ -23593,48 +23700,58 @@ function hBoxOf(g){ // where a group lies, in pile space, for leaving it out whe
   g.userData.box=box;return box;
 }
 /* the old banks */
-function hOldAdd(levels){
-  while(levels.length){
-    let bk=HEAP.banks[HEAP.banks.length-1];
-    if(!bk||bk.levels.length>=HEAP.oldCap){bk={levels:[],group:new THREE.Group(),parts:new Map()};HEAP.banks.push(bk);TOWER.root.add(bk.group)}
-    const take=levels.splice(0,HEAP.oldCap-bk.levels.length);
-    hOldAppend(bk,take);
-  }
+// Immutable batches avoid copying and re-uploading all previous boards.
+function hOldAdd(levels){const job=hOldParts(levels);while(!job.next().done){}}
+function* hOldParts(levels){
+  for(let i=0;i<levels.length;i+=HEAP.oldStep)
+    yield* hBankParts(levels.slice(i,i+HEAP.oldStep));
 }
-function hOldAppend(bk,levels){
-  const B=new Map();
-  for(const L of levels){hObBoard(B,L);bk.levels.push(L)}
-  for(const [mat,e] of B){
-    if(!e.i.length)continue;
-    const was=bk.parts.get(mat),add=hObArrays(e),nv=e.p.length/3;
-    let A=add;
-    if(was){ // what the bank already had, then this
-      const cat=(x,y,T)=>{if(!x)return null;const o=new T(x.length+y.length);o.set(x,0);o.set(y,x.length);return o};
-      const base=was.nv,I=new Uint32Array(was.A.i.length+add.i.length);I.set(was.A.i,0);for(let k=0;k<add.i.length;k++)I[was.A.i.length+k]=add.i[k]+base;
-      A={p:cat(was.A.p,add.p,Float32Array),n:cat(was.A.n,add.n,Int8Array),uv:add.uv?cat(was.A.uv,add.uv,Float32Array):null,c:add.c?cat(was.A.c,add.c,Uint8Array):null,i:I};
-      was.mesh.geometry.dispose();was.mesh.geometry=hObGeometry(A);was.A=A;was.nv+=nv;
-    }else{
-      const mesh=new THREE.Mesh(hObGeometry(A),mat);if(e.face)mesh.renderOrder=2;
-      bk.group.add(mesh);bk.parts.set(mat,{mesh,A,nv});
+function* hBankParts(levels){
+  // Keep growing JS arrays local to one board. Copy into final typed buffers once.
+  const group=new THREE.Group(),batches=new Map();
+  for(const L of levels){
+    const B=new Map();yield* hBoardParts(B,L);
+    for(const [mat,e] of B){
+      if(!e.i.length)continue;
+      if(!batches.has(mat))batches.set(mat,{rows:[],face:e.face,np:0,ni:0});
+      const b=batches.get(mat);
+      b.rows.push(hObArrays(e));b.np+=e.p.length;b.ni+=e.i.length;yield;
     }
   }
-  if(bk.blob){bk.group.remove(bk.blob);bk.blob.geometry.dispose()}
-  bk.blob=hBlobMesh(bk.levels);if(bk.blob)bk.group.add(bk.blob);
-  hBoxOf(bk.group);
+  for(const [mat,{rows,face,np,ni}] of batches){
+    const A={p:new Float32Array(np),n:new Int8Array(np),i:new Uint32Array(ni),
+      c:rows[0].c?new Uint8Array(np):null,uv:rows[0].uv?new Float32Array(np/3*2):null};
+    const bounds=new THREE.Box3(),box=new THREE.Box3();
+    let pos=0,idx=0;
+    for(const r of rows){
+      A.p.set(r.p,pos);A.n.set(r.n,pos);
+      if(A.c)A.c.set(r.c,pos);
+      if(A.uv)A.uv.set(r.uv,pos/3*2);
+      const base=pos/3;
+      for(let k=0;k<r.i.length;k++)A.i[idx++]=base+r.i[k];
+      bounds.union(box.setFromArray(r.p));pos+=r.p.length;yield;
+    }
+    const mesh=new THREE.Mesh(hObGeometry(A,bounds),mat);if(face)mesh.renderOrder=2;
+    group.add(mesh);batches.delete(mat);yield;
+  }
+  const blob=hBlobMesh(levels);if(blob)group.add(blob);
+  hBoxOf(group);HEAP.banks.push({levels,group});TOWER.root.add(group);
 }
 function hObArrays(e){ // positions as they are; directions, colours packed into bytes
   const n=new Int8Array(e.n.length);for(let k=0;k<n.length;k++)n[k]=Math.round(e.n[k]*127);
   let c=null;if(e.c){c=new Uint8Array(e.c.length);for(let k=0;k<c.length;k++)c[k]=Math.round(Math.min(1,Math.max(0,e.c[k]))*255)}
   return {p:new Float32Array(e.p),n,uv:e.uv?new Float32Array(e.uv):null,c,i:new Uint32Array(e.i)};
 }
-function hObGeometry(A){
+function hObGeometry(A,bounds){
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(A.p,3));
   g.setAttribute('normal',new THREE.BufferAttribute(A.n,3,true));
   if(A.uv)g.setAttribute('uv',new THREE.BufferAttribute(A.uv,2));
   if(A.c)g.setAttribute('color',new THREE.BufferAttribute(A.c,3,true));
   const big=A.p.length/3>65535;g.setIndex(new THREE.BufferAttribute(big?A.i:Uint16Array.from(A.i),1));
-  g.computeBoundingSphere();return g;
+  if(bounds){g.boundingBox=bounds;g.boundingSphere=bounds.getBoundingSphere(new THREE.Sphere())}
+  else g.computeBoundingSphere();
+  return g;
 }
 // The pieces. B: material → vertices in pile space (positions, directions, grain, colours) and triangles.
 const hObTmp={v:new THREE.Vector3(),n:new THREE.Vector3(),box:null};
@@ -23659,16 +23776,19 @@ function hObQuad(B,mat,M,NM,cx,cy,cz,w,d,uv=[0,0,1,1],col){ // a flat piece lyin
   e.i.push(base,base+2,base+1,base+2,base+3,base+1);
   return e;
 }
-function hObBoard(B,L){
+function hObBoard(B,L){const job=hBoardParts(B,L);while(!job.next().done){}}
+function* hBoardParts(B,L){
   const rec=L.rec,n=rec.n;
   hObTray(B,L);
-  rec.recs.forEach((r,i)=>{
+  yield;
+  for(const [i,r] of rec.recs.entries()){
     const M=hFrameM(L.frames[L.frames.length>1?i+1:0]).multiply(hPieceMatrix(r,n)),NM=new THREE.Matrix3().getNormalMatrix(M);
     hObBlock(B,r,M,NM);
     const fr=faceRect(r),tile=hTile(r);
     hObQuad(B,hFaceSheet(),M,NM,fr.cx,TOP+rvCrown(r).peak+.006,fr.cz,fr.w,fr.w*.75,[(tile%4+.015)/4,(1-(tile>>2)+.125)/2,.97/4,.75/2]).face=true;
     hSlices.delete(L);hFaceRefs.delete(r);hSkinRefs.delete(r);
-  });
+    yield;
+  }
 }
 // A board's tray: the floor in a few slabs, each run of rail in one piece with its corner posts, a nail head on every
 // plank, the raw edges and broken ends pale — the plain board without the joins between planks.
@@ -24684,6 +24804,7 @@ function frame(now) {
   dt=Math.min(renderer.soft?.18:.05,dt);
   if (lost || MANUAL) return;
   if (!G.paused) { while(dt>.05){tick(.05);dt-=.05} if(dt>0)tick(dt); }
+  if(!G.paused)hPumpMigration();
   if(renderer.soft&&G.paused)return;
   renderer.render(scene, camera);
 }
