@@ -23328,12 +23328,11 @@ hBroad.intersectionTest=function(a,b,outA,outB){
 };
 
 // A positive count is still covered, a negative one has come out into the light.
+// Its size is the most boards that have ever pressed on the face at once. It never heals.
 // Missing fields in an older v2 save mean an unhurt piece.
 const hWear=r=>Math.abs(r.b||0);
-function hStage(r){
-  const v=hWear(r);
-  return v>=7?4:v>=3?3:v>=2?2:v?1:0;
-}
+const hStageOf=v=>v>=7?4:v>=3?3:v>=2?2:v?1:0;
+function hStage(r){return hStageOf(hWear(r))}
 const hRecent=18;
 function hSupport(J){
   let pick=null,score=-Infinity;
@@ -23357,10 +23356,12 @@ function hLoosen(J){
   hFreeLevel(J,pick.rec,pick.frames);
 }
 
-// Query the pile only once at rest. The bins contain oriented collision shapes,
-// not screen coordinates: a neighbour hiding a face from view isn't a load.
-function hSurvey(){
-  const bins=new Map(),faces=[],cell=(x,z)=>Math.floor(x/2)+Math.floor(z/2)*8192;
+// The bins contain oriented collision shapes, not screen coordinates: a neighbour hiding
+// a face from view isn't a load. A survey over a base indexes only what moves; every
+// lookup reads the resting pile from the base and the moving boards from its own bins.
+function hSurvey(base){
+  const bins=new Map(),faces=[],cell=(x,z)=>Math.floor(x/2)+Math.floor(z/2)*8192,
+    rest=base?base.bins:new Map();
   function add(shapes,f,owner,board){
     const {x,y,z,w}=f.q,inv=f.q.clone().conjugate();
     const xx=1-2*(y*y+z*z),xy=2*(x*y-z*w),xz=2*(x*z+y*w),
@@ -23401,51 +23402,57 @@ function hSurvey(){
     }
     return true;
   }
-  function covered(e,p){
-    const obs=bins.get(cell(p.x,p.z));
+  function coveredBy(obs,e,p){
     if(obs)for(const ob of obs){
       if(ob.owner===e.r||ob.hi<p.y+.08||ob.lo>p.y+3.2)continue;
       if(hit(ob,p,UP,3.2))return true;
     }
     return false;
   }
+  function covered(e,p){
+    const k=cell(p.x,p.z);
+    return coveredBy(rest.get(k),e,p)||coveredBy(bins.get(k),e,p);
+  }
   function clear(e,dir){
     let last=null;
     for(let t=0;t<7;t+=.4){
       const k=cell(e.pt.x+dir.x*t,e.pt.z+dir.z*t);if(k===last)continue;last=k;
-      const obs=bins.get(k);
-      if(obs)for(const ob of obs)if(ob.owner!==e.r&&ob.hi>e.pt.y+.03&&hit(ob,e.pt,dir,7))return false;
+      for(const obs of [rest.get(k),bins.get(k)])
+        if(obs)for(const ob of obs)if(ob.owner!==e.r&&ob.hi>e.pt.y+.03&&hit(ob,e.pt,dir,7))return false;
     }
     return true;
   }
-  // On legacy saves, count intersected boards, not every rail, cell and tip.
-  // Require nearby cover just as in play. A distant overhang alone carries no load.
+  // Count the boards overhead, not every rail, cell and tip. Require nearby cover
+  // first: a distant overhang alone carries no load.
   function depth(e,p,seen){
     if(!covered(e,p))return 0;
     seen.clear();
-    for(const ob of bins.get(cell(p.x,p.z))){
+    const k=cell(p.x,p.z);
+    for(const obs of [rest.get(k),bins.get(k)])if(obs)for(const ob of obs){
       if(ob.owner===e.r||ob.hi<p.y+.08||seen.has(ob.board))continue;
       if(hit(ob,p,UP,Infinity))seen.add(ob.board);
-      if(seen.size>=7)break;
+      if(seen.size>=7)return 7;
     }
     return seen.size;
   }
-  return {addLevel,faces,clear,covered,depth};
+  // The median of three rays across the face: one edge peeking out is no relief,
+  // one edge under a corner is no load.
+  const side=V3(),seen=new Set();
+  function depthOf(e){
+    const w=e.width*.38,a=depth(e,e.pt,seen),b=depth(e,side.copy(e.pt).addScaledVector(e.right,w),seen);
+    return a===b?a:clamp(depth(e,side.copy(e.pt).addScaledVector(e.right,-w),seen),Math.min(a,b),Math.max(a,b));
+  }
+  return {addLevel,faces,bins,clear,covered,depth,depthOf};
 }
 
-// Old piles have poses but no reliable history of how long a face was covered.
-// Use the median of the same three rays as hBurial. Never undo an injury or
-// reset the sign of a piece that has already been uncovered.
-async function hRestoreDepth({faces,depth}){
-  const edge=V3(),seen=new Set();
+// Old piles have poses but no record of what pressed on a face. Count the boards over
+// it now, the same median as in play. Never undo an injury or reset the sign of a
+// piece that has already been uncovered.
+async function hRestoreDepth({faces,depthOf}){
   for(const e of faces){
     const r=e.r,prev=r.b||0;
     if(prev<0||prev>=7)continue;
-    const side=e.width*.38;
-    const a=depth(e,e.pt,seen);
-    const b=depth(e,edge.copy(e.pt).addScaledVector(e.right,side),seen);
-    const count=a===b?a:clamp(depth(e,edge.copy(e.pt).addScaledVector(e.right,-side),seen),
-      Math.min(a,b),Math.max(a,b));
+    const count=depthOf(e);
     if(count>prev)r.b=count;
     await yieldScene(2);
   }
@@ -23463,10 +23470,13 @@ function hBurial(J,levels){
   for(const e of faces){
     const r=e.r,prev=r.b||0;
     if(J.rec.recs.includes(r))continue; // this landing is still their celebration
-    if(e.cover>=2)r.b=Math.min(7,Math.abs(prev)+1);
-    else if(prev>0){
-      r.b=-prev;
-      if(prev>=2&&prev<7&&e.up.y>-.1)open.push(e);
+    // A board landing elsewhere adds no load: only more boards overhead make it worse.
+    // What pressed on it while the pile moved (J.press) stays, even if it slid away.
+    const worst=Math.max(Math.abs(prev),J.press?.get(r)||0);
+    if(e.cover>=2)r.b=Math.min(7,Math.max(worst,survey.depthOf(e)));
+    else if(prev>0||worst>Math.abs(prev)){
+      r.b=-worst;
+      if(prev>0&&worst>=2&&worst<7&&e.up.y>-.1)open.push(e);
     }
     if((r.b||0)!==prev)hRefreshFace(r);
   }
@@ -23572,10 +23582,8 @@ function hFaceSheet(){
   hAtlas=new THREE.MeshStandardMaterial({map,transparent:true,depthWrite:false,roughness:.6,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
   return hAtlas;
 }
-function hTile(r){
-  const s=hStage(r),fv=faceVar(r);
-  return s?2+s:fv&2?2:fv;
-}
+function hTileAt(r,s){const fv=faceVar(r);return s?2+s:fv&2?2:fv}
+function hTile(r){return hTileAt(r,hStage(r))}
 function hFaceUV(g,first,tile){
   const uv=g.attributes.uv,cols=tile%4,row=1-(tile>>2);
   for(let i=0;i<6;i++){
@@ -23584,18 +23592,18 @@ function hFaceUV(g,first,tile){
   }
   uv.needsUpdate=true;
 }
-function hTint(r,c){
-  const s=hStage(r);
+function hTintAt(s,c){
   if(s)c.lerp(hAsh,[0,.05,.19,.45,.78][s]).multiplyScalar([1,.96,.88,.78,.66][s]);
   return c;
 }
+function hTint(r,c){return hTintAt(hStage(r),c)}
 const hAsh=new THREE.Color(0x948d76);
-function hRefreshFace(r,tile=hTile(r)){
+function hRefreshFace(r,tile=hTile(r),stage=hStage(r)){
   const f=hFaceRefs.get(r);
   if(f&&f.tile!==tile){hFaceUV(f.g,f.first,tile);f.tile=tile}
-  const ref=hSkinRefs.get(r),stage=hStage(r);
+  const ref=hSkinRefs.get(r);
   if(ref&&ref.stage!==stage){
-    const attr=ref.g.attributes.color,p=attr.array,now=hTint(r,new THREE.Color(PALETTE[r.color]));
+    const attr=ref.g.attributes.color,p=attr.array,now=hTintAt(stage,new THREE.Color(PALETTE[r.color]));
     for(let i=ref.first*3;i<ref.end*3;i+=3){
       p[i]*=now.r/ref.tint.r;p[i+1]*=now.g/ref.tint.g;p[i+2]*=now.b/ref.tint.b;
     }
@@ -24182,6 +24190,7 @@ function hOnHit(e){
   const J=HEAP.job;if(!J||J.instant)return;
   const c=e.contact,v=Math.abs(c.getImpactVelocityAlongNormal());
   if(v<1.05)return;
+  J.pressDue=true; // something came down on something: see who is under it now
   const pt=V3(c.bi.position.x+c.ri.x,c.bi.position.y+c.ri.y,c.bi.position.z+c.ri.z);
   if(!J.thud&&(c.bi===J.newTray||c.bj===J.newTray)){
     J.thud=true;SND.thud();
@@ -24199,6 +24208,7 @@ function hMovingMesh(J,rec,k){
   }else{
     const r=rec.recs[k-1],m=hPieceMatrix(r,n);
     const slab=new THREE.Mesh(hSlabGeo(r),hSlabMat),face=new THREE.Mesh(hFaceGeo(r),hFaceSheet());
+    slab.userData.stage=hStage(r);
     hFaceUV(face.geometry,0,rec===J.rec?2:hTile(r));
     for(const o of [slab,face]){o.matrixAutoUpdate=false;o.matrix.copy(m);g.add(o)}
     face.renderOrder=2;
@@ -24230,12 +24240,12 @@ function hFreeLevel(J,rec,frames){
   function add(k,shapes,mass){
     const f=frames[k]||frames[0],b=hBody(shapes,mass,f,{material:k?MAT.piece:MAT.tray,ld:.11,ad:.19});
     hWorld.addBody(b);b.addEventListener('collide',hOnHit);
-    const item={li,k,body:b,f:hFrame(),start:b.position.clone(),obj:null};
+    const item={li,k,body:b,f:hFrame(),start:b.position.clone(),obj:null,r:k?rec.recs[k-1]:null};
     if(!J.instant){
       const g=item.obj=J.plan?.meshes.get(k?rec.recs[k-1]:rec)||hMovingMesh(J,rec,k);
       TOWER.root.add(g);
     }
-    J.bodies.push(item);row.items.push(item);return b;
+    J.bodies.push(item);row.items.push(item);if(item.r)J.pieceOf?.set(item.r,item);return b;
   }
   row.tray=add(0,hTrayShapes(n,rec.area),hTrayMass(rec));
   rec.recs.forEach((r,i)=>add(i+1,hPieceShapes(r,n),hPieceMass(r)));
@@ -24245,12 +24255,79 @@ function hSync(J){
   if(J.instant)return;
   for(const e of J.bodies){
     const f=hFrameOf(e.body,e.f);e.obj.position.copy(f.p);e.obj.quaternion.copy(f.q);
+    if(e.sq!=null)hSquash(J,e);
   }
+}
+// While the pile moves, a face reacts the moment more boards come to rest over it,
+// not after everything has stopped. The resting pile is indexed once per landing
+// (J.plan.survey); each look indexes only the moving boards, in their current poses.
+const hPartsMemo=new WeakMap();
+function hPartsOf(rec){
+  let parts=hPartsMemo.get(rec);
+  if(!parts){
+    parts=[{shapes:hTrayShapes(rec.n,rec.area)},...rec.recs.map(r=>({shapes:hPieceShapes(r,rec.n)}))];
+    hPartsMemo.set(rec,parts);
+  }
+  return parts;
+}
+function hPress(J){
+  J.pressDue=false;J.pressAt=J.t;
+  const base=J.plan.survey,look=hSurvey(base);
+  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+  for(const row of J.batch){
+    const frames=row.items.map(e=>e.f);
+    look.addLevel({rec:row.rec,frames},hPartsOf(row.rec));
+    for(const {p} of frames){x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);z0=Math.min(z0,p.z);z1=Math.max(z1,p.z)}
+  }
+  // Resting faces only change where something moved over them.
+  const near=e=>e.pt.x>x0-3.4&&e.pt.x<x1+3.4&&e.pt.z>z0-3.4&&e.pt.z<z1+3.4;
+  for(const list of [look.faces,base.faces])for(const e of list){
+    const r=e.r;
+    if(J.cheer.has(r)||(list===base.faces&&!near(e)))continue;
+    const shown=Math.max(hWear(r),J.press.get(r)||0);
+    if(shown>=7)continue;
+    const d=look.depthOf(e),w=J.pend.get(r);
+    if(d<=shown){if(w)J.pend.delete(r);continue}
+    // Look once more before reacting: a board passing overhead is no load.
+    if(!w){J.pend.set(r,{d,t:J.t});J.pressDue=true;continue}
+    const k=Math.min(d,w.d);
+    if(J.t-w.t<.06){w.d=k;J.pressDue=true;continue}
+    J.pend.delete(r);J.press.set(r,k);hPressShow(J,r,shown,k);
+  }
+}
+function hPressShow(J,r,was,d){
+  const s=hStageOf(d),it=J.pieceOf.get(r);
+  if(!it){hRefreshFace(r,hTileAt(r,s),s);return} // a resting face inside a batch
+  const [slab,face]=it.obj.children,from=slab.userData.stage??hStage(r);
+  hFaceUV(face.geometry,0,hTileAt(r,s));
+  if(from!==s){
+    const a=hTintAt(from,new THREE.Color(PALETTE[r.color])),b=hTintAt(s,new THREE.Color(PALETTE[r.color]));
+    const attr=slab.geometry.attributes.color,p=attr.array;
+    for(let i=0;i<p.length;i+=3){p[i]*=b.r/a.r;p[i+1]*=b.g/a.g;p[i+2]*=b.b/a.b}
+    attr.needsUpdate=true;slab.userData.stage=s;
+  }
+  it.sq=J.t;it.sqA=Math.min(1,.65+.2*(d-was)); // more boards at once, a harder squash
+}
+// Pressed from above: flattened at once, swelling back, then holding the weight with a
+// shiver that fades. Only the moving copy is drawn this way: its body, and the board
+// resting on it, stay put.
+const _hSq=new THREE.Matrix4(),_hSh=new THREE.Matrix4();
+function hSquash(J,e){
+  const [slab,face]=e.obj.children,t=J.t-e.sq,a=e.sqA||1;
+  if(!e.pm)e.pm=slab.matrix.clone();
+  let k=0,sh=0;
+  if(t<.06)k=t/.06;
+  else if(t<1.2){const u=t-.06;k=Math.exp(-u*5.5)*Math.cos(u*16);sh=Math.exp(-u*2.4)*(1-Math.exp(-u*25))}
+  else e.sq=null;
+  _hSq.makeScale(1+.07*k*a,1-.2*k*a,1+.07*k*a);
+  if(sh)_hSq.premultiply(_hSh.makeTranslation(.03*a*sh*Math.sin(t*83),0,.022*a*sh*Math.sin(t*67+1.7)));
+  for(const o of [slab,face]){o.matrix.copy(e.pm).multiply(_hSq);o.matrixWorldNeedsUpdate=true}
 }
 function hDropBodies(J){
   if(J.instant)J.plan=null;
   else hWarm(J,true);
   J.batch=[];J.archived=HEAP.levels.length>0;
+  J.press=new Map();J.pend=new Map();J.pieceOf=new Map();J.cheer=new Set(J.rec.recs);
   hLoosen(J);
   // Wake the stack in exactly its last pose; no part shares a hinge or a body.
   for(const L of HEAP.layers){hWorld.removeBody(L.body);hDisposeGroup(L.group)}
@@ -24351,7 +24428,12 @@ function hMotion(J,dt){
     if(J.quiet>.42)break;
   }
   hSync(J);
-  if(!J.instant)hFollow(dt,'drop');
+  if(!J.instant){
+    // Look at the thud, again shortly after each impact, and now and then while anything slides.
+    const since=J.t-(J.pressAt??-9);
+    if(J.plan?.survey&&J.thud&&(J.pressDue&&since>.07||J.quiet<.1&&since>.3))hPress(J);
+    hFollow(dt,'drop');
+  }
   if(J.quiet>.42||J.t>12)hKeep(J);
 }
 HEAP.tick=function(dt){
