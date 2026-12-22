@@ -23156,7 +23156,7 @@ function rvPlanHint(pieces,area,n,left,pending,goal,selected){
     if(key)return {kind:pending?'join':'pry',key};
   }
   // Only ask to move a block when a rearrangement can actually solve the puzzle.
-  // Ask for as few as possible: one block whose removal lets every other stay where the player put it.
+  // Ask for as few as possible: one block (or one of two) whose removal lets every other stay where the player put it.
   if(placed&&!pending){
     const out=rvOneOut(pieces,area,n,left,goal,reachable);
     if(out)return {kind:'remove',p:out};
@@ -23186,12 +23186,19 @@ function rvPlanHint(pieces,area,n,left,pending,goal,selected){
 // so a player who had placed blocks in their own way was led to take out one good block after another.
 function rvOneOut(pieces,area,n,left,goal,reachable){
   const fits=()=>rvSolve(pieces,area,true)||reachable&&rvSolve(pieces,goal,true)||left>0&&rvRepairSolve(pieces,area,n,left,false,30000,true).ok;
-  for(const p of pieces){
-    if(!p.pos)continue;
+  const own=pieces.filter(p=>p.pos);
+  for(const p of own){
     const at=p.pos;p.pos=null;
     const ok=fits();
     p.pos=at;
     if(ok)return p;
+  }
+  // When two have to come out together, point at one of them; the next hint finds the other.
+  if(own.length<=8)for(let i=0;i<own.length;i++)for(let j=i+1;j<own.length;j++){
+    const a=own[i],b=own[j],pa=a.pos,pb=b.pos;a.pos=b.pos=null;
+    const ok=fits();
+    a.pos=pa;b.pos=pb;
+    if(ok)return a;
   }
   return null;
 }
