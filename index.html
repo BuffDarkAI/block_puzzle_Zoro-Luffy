@@ -71,13 +71,14 @@ body.inBin .hint-slot>[data-i18n="hint.fill"],body:not(.inBin) .hint-slot>[data-
 #hint{transition:opacity .25s}
 #hint.flash{color:#c2452c}
 .tools{display:flex;align-items:center;gap:10px;flex:none}
-#cutBtn{display:flex;align-items:center;gap:5px;border:1.5px solid #ead2b0;background:#fff;border-radius:999px;padding:6px 12px 6px 10px;
+:is(#cutBtn,#slashBtn){display:flex;align-items:center;gap:5px;border:1.5px solid #ead2b0;background:#fff;border-radius:999px;padding:6px 12px 6px 10px;
   font-weight:800;font-size:15px;color:#8a5a3a;box-shadow:0 2px 0 #ead2b0;font-variant-numeric:tabular-nums}
-#cutBtn[hidden]{display:none}
-#cutBtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round}
-#cutBtn[aria-pressed=true]{background:#ffe6da;border-color:#ff8a5c;color:#c2452c;box-shadow:0 2px 0 #ff8a5c}
-#cutBtn:disabled{opacity:.35}
-#cutBtn.nudge{animation:nudge .9s ease-in-out infinite}
+#cuts{display:flex;align-items:center;gap:6px}
+#cuts[hidden]{display:none}
+#cutN{font-size:14px;white-space:nowrap}
+:is(#cutBtn,#slashBtn)[aria-pressed=true]{background:#ffe6da;border-color:#ff8a5c;color:#c2452c;box-shadow:0 2px 0 #ff8a5c}
+:is(#cutBtn,#slashBtn):disabled{opacity:.35}
+:is(#cutBtn,#slashBtn).nudge{animation:nudge .9s ease-in-out infinite}
 @keyframes nudge{0%,100%{transform:none}50%{transform:scale(1.12)}}
 #helpBtn{border:1.5px solid #ead2b0;background:#fff;border-radius:999px;padding:7px 14px;font-weight:700;
   font-size:14px;color:#8a5a3a;box-shadow:0 2px 0 #ead2b0}
@@ -88,6 +89,14 @@ body.inBin .hint-slot>[data-i18n="hint.fill"],body:not(.inBin) .hint-slot>[data-
 #saved svg{vertical-align:-.12em;width:1em;height:1em;fill:currentColor}
 #savedLbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #saved[hidden],#count[hidden]{display:none}
+.cutfilm{position:fixed;z-index:6;left:50%;top:max(3vh,env(safe-area-inset-top));width:min(94vw,calc(46vh*var(--ratio)));
+  transform:translateX(-50%) scale(.5) rotate(-4deg);opacity:0;pointer-events:none;border:4px solid #fff;border-radius:14px;
+  box-shadow:0 10px 34px #3a1a0a73;background:#120c08;transition:transform .2s cubic-bezier(.2,1.6,.4,1),opacity .14s}
+.cutfilm.on{opacity:1;transform:translateX(-50%)}
+.cutflash{position:fixed;inset:0;z-index:5;pointer-events:none;background:#fff;animation:cutflash .45s ease-out forwards}
+@keyframes cutflash{from{opacity:.85}to{opacity:0}}
+.talk{position:fixed;left:0;top:0;z-index:4;pointer-events:none;padding:4px 11px 5px;border-radius:14px;background:#fff;color:#4a2c17;
+  border:2px solid #4a2c17;font-weight:800;font-size:15px;line-height:1.2;white-space:nowrap}
 #fade{position:absolute;inset:0;pointer-events:none;opacity:0;background:#8d979d;z-index:2}
 #binAsk{position:absolute;left:50%;top:50%;z-index:3;display:inline-flex;align-items:center;gap:8px;
   min-height:44px;padding:7px 12px 7px 14px;white-space:nowrap;border-radius:16px;
@@ -205,22 +214,22 @@ html:lang(zh){font-family:system-ui,sans-serif}
 @media (max-width:495px){
   :is(html:lang(ja),html:lang(en)) h1{font-size:clamp(12px,calc(5vw - 6px),16px)}
   footer{gap:7px} .tools{gap:7px}
-  #cutBtn{padding-inline:8px}
+  :is(#cutBtn,#slashBtn){padding-inline:8px}
   #helpBtn{padding-inline:10px}
 }
 @media (max-width:465px){
   footer{padding-inline:8px;gap:6px}
   .tools{gap:6px}
   .hint-slot{font-size:clamp(12px,3.25vw,13px)}
-  #cutBtn{font-size:14px;gap:3px;padding:5px 6px}
+  :is(#cutBtn,#slashBtn){font-size:14px;gap:3px;padding:5px 6px}
   #helpBtn{padding:6px 8px}
   #count,#saved{font-size:14px}
 }
 @media (max-width:430px){
-  /* Keep the remaining count and the full accessible name beside the scissors. */
-  #cutBtn{min-width:44px;justify-content:center}
-  #cutN{display:none}
-  #cutBtn::after{content:attr(data-left)}
+  /* Keep the remaining count and the full accessible name beside the buttons. */
+  :is(#cutBtn,#slashBtn){min-width:44px;justify-content:center}
+  #cutN{font-size:0}
+  #cutN::after{content:attr(data-left);font-size:14px}
 }
 @media (max-width:375px){
   #helpBtn{padding-inline:6px}
@@ -415,8 +424,8 @@ body.inBin #levelLabel{color:var(--worldInk);border-color:var(--worldLine);box-s
 body.inBin nav button{color:var(--worldInk);border-color:var(--worldLine);box-shadow:0 2px var(--worldLine)}
 body.inBin footer{background:var(--worldPaper);border-color:var(--worldLine)}
 body.inBin #hint{color:var(--worldMuted)}
-body.inBin #cutBtn,body.inBin #helpBtn{color:var(--worldInk);border-color:var(--worldLine);box-shadow:0 2px 0 var(--worldLine)}
-body.inBin #cutBtn[aria-pressed=true]{background:var(--worldTint);border-color:var(--worldAction);color:var(--worldAction);box-shadow:0 2px 0 var(--worldAction)}
+body.inBin :is(#cutBtn,#slashBtn),body.inBin #helpBtn{color:var(--worldInk);border-color:var(--worldLine);box-shadow:0 2px 0 var(--worldLine)}
+body.inBin :is(#cutBtn,#slashBtn)[aria-pressed=true]{background:var(--worldTint);border-color:var(--worldAction);color:var(--worldAction);box-shadow:0 2px 0 var(--worldAction)}
 body.inBin #helpBtn[aria-pressed=true]{background:#fff2c9;border-color:#f2b84b;box-shadow:0 2px 0 #f2b84b}
 body.inBin #count,body.inBin #saved{color:var(--worldInk)}
 body.inBin #count small,body.inBin #saved small{color:var(--worldMuted)}
@@ -527,7 +536,7 @@ body.inBin #count small,body.inBin #saved small{color:var(--worldMuted)}
     <span aria-hidden="true" data-i18n="rescue.ask"></span>
   </div>
   <div class="tools">
-    <button id="cutBtn" aria-pressed="false" data-i18n-aria-label="cut" aria-label="가위로 자르기" data-i18n-title="cut" title="가위로 자르기" hidden><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M8.3 7.9 20 18.2M8.3 16.1 20 5.8"/></svg><b id="cutN"></b></button>
+    <span id="cuts" hidden><button id="cutBtn" data-film="punch" aria-pressed="false" data-i18n-title="cut" title="주먹으로 자르기"><span aria-hidden="true">👊</span></button><button id="slashBtn" data-film="slash" aria-pressed="false" data-i18n-title="slash" title="칼로 자르기"><span aria-hidden="true">⚔️</span></button><b id="cutN" aria-hidden="true"></b></span>
     <button id="helpBtn" aria-pressed="false" data-i18n="hint">힌트</button>
     <span id="count"></span>
     <span id="saved" hidden data-i18n-title="rescue.saved"><span id="savedLbl" data-i18n="rescue.saved"></span><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6.4" height="6.4" rx="1"/><rect x="1" y="8.6" width="6.4" height="6.4" rx="1"/><rect x="8.6" y="8.6" width="6.4" height="6.4" rx="1"/></svg> <span id="savedNum"></span> <small id="savedGoal"></small></span>
@@ -649,7 +658,8 @@ body.inBin #count small,body.inBin #saved small{color:var(--worldMuted)}
 </div></div>
 <button id="reload" data-i18n="reload">화면을 다시 불러오기</button>
 <script src="game-i18n.js?v=2"></script>
-<script src="messages.js?v=17"></script>
+<script src="messages.js?v=19"></script>
+<script src="cut-sounds.js?v=2"></script>
 <script>
 const paperText={
   ko:['유토피아로','원래 세계로 돌아가기','문이 열리지 않아요. 다시 시도해 주세요.','유토피아로 떠나기'],
@@ -1256,7 +1266,7 @@ function buildBoard(n, grid = null) {
 
 /* ---------- 4. the bin ---------- */
 const BIN = { root: new THREE.Group(), body: new THREE.Group(), lidPivot: new THREE.Group(), pile: new THREE.Group(), Ri: 1, depth: 3.0, H: 3.12, floorY: 0.12, scale: 1.4, open: 0, openV: 0, target: 0, led: null, ledMat: null, wobble: 0, wobbleV: 0, wobAxis: 0, jolt: 0, joltV: 0, sludge: null, sludgeY: 0.2 };
-scene.add(BIN.root); BIN.root.add(BIN.body); BIN.body.add(BIN.pile);
+scene.add(BIN.root); BIN.root.visible = false; BIN.root.add(BIN.body); BIN.body.add(BIN.pile);
 function binInnerR(y) { return lerp(0.93, BIN.Ri, clamp((y - BIN.floorY) / (BIN.H - BIN.floorY))); }
 function buildBin() {
   const H = BIN.H, Ri = BIN.Ri, Ro = 1.075;
@@ -1423,6 +1433,9 @@ const MOODS = {
   gloom: { eyes: 'half', brows: 'none', mouth: 'flat', blush: 0, pupil: .78, pale: .3 },
   sleep: { eyes: 'blink', brows: 'none', mouth: 'slack', blush: 0 },
   beam: { eyes: 'happy', brows: 'up', mouth: 'beam', blush: 1.15, kira: 1 }, // the mould is full: only now, a real smile
+  // cut in two: black eyes, a plaster and a tooth short, and still all smiles
+  bruised: { eyes: 'open', brows: 'up', mouth: 'beam', bruise: 1 },
+  bruisedLaugh: { eyes: 'happy', brows: 'up', mouth: 'beam', bruise: 1 },
   beamFlinch: { eyes: 'squeeze', brows: 'up', mouth: 'beam', blush: 1, kira: 1 },
 };
 const OPEN_EYES = { open: 1, big: 1, wide: 1, droop: 1, half: 1 };
@@ -1439,6 +1452,10 @@ function drawFace(c, mood, blink) {
     c.fillStyle = `rgba(110,80,110,${0.22 * M.pale})`; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(128 + s * FACE.eyeX, FACE.eyeY + 30, 34, 14, 0, 0, TAU); c.fill(); } // dark under the eyes
   }
   if (M.blush) { c.fillStyle = `rgba(255,90,90,${0.45 * M.blush})`; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(128 + s * 92, 132, 20, 12, 0, 0, TAU); c.fill(); } }
+  if (M.bruise) { // under the eyes and the mouth, so both stay readable
+    const mark = (x, y, rx, ry) => softOval(c, x, y, rx, ry, [[0, 'rgba(70,24,104,.82)'], [0.6, 'rgba(98,40,132,.6)'], [0.85, 'rgba(150,120,60,.3)'], [1, 'rgba(150,120,60,0)']]);
+    mark(128 - eyeX, eyeY + 6, 54, 54); mark(128 + eyeX + 6, eyeY + 32, 44, 26); mark(202, 142, 28, 20);
+  }
   const eyes = blink && OPEN_EYES[M.eyes] ? 'blink' : M.eyes;
   for (const s of [-1, 1]) {
     const x = 128 + s * eyeX, y = eyeY;
@@ -1578,6 +1595,11 @@ function drawFace(c, mood, blink) {
     c.fillStyle = '#5a1f1a'; c.fill(); c.lineWidth = 7; c.stroke(); c.save(); c.clip(); c.fillStyle = '#fffdf6'; c.fillRect(mx - 40, my - 20, 80, 12); c.fillStyle = '#ff7b86'; c.beginPath(); c.ellipse(mx, my + 34, 24, 16, 0, 0, TAU); c.fill(); c.restore();
   }
   else if (M.mouth === 'slack') { c.beginPath(); c.ellipse(mx + 5, my + 4, 13, 9, 0.25, 0, TAU); c.fill(); c.lineWidth = 5; c.stroke(); }
+  if (M.bruise) {
+    c.fillStyle = '#5a1f1a'; c.fillRect(mx + 5, my - 14, 12, 8); // the missing tooth
+    c.strokeStyle = 'rgba(92,52,118,.75)'; c.lineWidth = 4; c.beginPath(); for (const d of [0, 9]) { c.moveTo(186 + d, 122); c.lineTo(198 + d, 140); } c.stroke(); // scratches
+    for (const a of [-0.6, 0.97]) { c.save(); c.translate(50, 136); c.rotate(a); roundRectPath(c, -21, -7, 42, 14, 6); c.fillStyle = '#fffdf8'; c.fill(); c.strokeStyle = '#b9b4a8'; c.lineWidth = 2.5; c.stroke(); c.restore(); } // the plaster
+  }
   if (M.lines) {
     c.strokeStyle = ink; c.lineWidth = 4.5;
     for (const s of [-1, 1]) for (const [y, l] of [[100, 16], [124, 22], [148, 16]]) { c.beginPath(); c.moveTo(128 + s * 108, y - 6); c.quadraticCurveTo(128 + s * (112 + l * 0.4), y, 128 + s * 108, y + 6 + l * 0.2); c.stroke(); }
@@ -1644,6 +1666,7 @@ function meatColors(ci) {
     meat: tint('#93222f', 0.2), meatDark: tint('#4a0b17', 0.16), meatLight: tint('#c4474f', 0.18), fascia: tint('#e6cfc8', 0.05),
     bone: new THREE.Color('#efe5cf'), boneEdge: new THREE.Color('#c8b48c'), marrow: tint('#7e2a2c', 0.1), periost: tint('#d58c86', 0.12) };
 }
+const CLEAN = true; // no blood, no flesh: a cut block is plain painted wood inside
 const meatCache = new Map(), meatJobs = new Map();
 function meatTextures(ci) { // finish whatever is left of this colour right now
   if (meatCache.has(ci)) return meatCache.get(ci);
@@ -1652,7 +1675,7 @@ function meatTextures(ci) { // finish whatever is left of this colour right now
 function meatJob(ci) { if (!meatJobs.has(ci)) meatJobs.set(ci, makeMeatJob(ci)); return meatJobs.get(ci); }
 // the meat is painted a few rows at a time while nothing else is happening, so the first cut never stalls
 const meatQueue = []; let meatPumping = false;
-function queueMeat(cis, front) {
+function queueMeat(cis, front) { if (CLEAN) return;
   for (const ci of cis) { if (meatCache.has(ci)) continue; const i = meatQueue.indexOf(ci); if (i >= 0) { if (!front) continue; meatQueue.splice(i, 1); } front ? meatQueue.unshift(ci) : meatQueue.push(ci); }
   if (meatPumping || !meatQueue.length) return; meatPumping = true;
   const schedule = () => (window.requestIdleCallback ? window.requestIdleCallback(tick, { timeout: 150 }) : setTimeout(tick, 40));
@@ -1807,12 +1830,14 @@ function makeMeatJob(ci) {
   }
 }
 function meatHeight(T, u, v) { // bilinear, u wraps per cell
+  if (CLEAN) return 0.5;
   const x = (((u % 1) + 1) % 1) * T.hw - 0.5, y = clamp((1 - v) * T.hh - 0.5, 0, T.hh - 1.001), x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
   const X0 = (x0 + T.hw) % T.hw, X1 = (x0 + 1 + T.hw) % T.hw, H = T.H, w = T.hw;
   return (H[y0 * w + X0] * (1 - fx) + H[y0 * w + X1] * fx) * (1 - fy) + (H[(y0 + 1) * w + X0] * (1 - fx) + H[(y0 + 1) * w + X1] * fx) * fy;
 }
 function fleshMat(ci) {
   if (fleshCache.has(ci)) return fleshCache.get(ci);
+  if (CLEAN) { const w = new THREE.MeshStandardMaterial({ color: new THREE.Color(PALETTE[ci]).lerp(new THREE.Color('#ffffff'), 0.4), roughness: 0.6 }); fleshCache.set(ci, w); return w; }
   const T = meatTextures(ci), M = meatColors(ci);
   const m = new THREE.MeshPhysicalMaterial({ map: T.tex, bumpMap: T.bump, bumpScale: 0.026, roughness: 0.42, metalness: 0, clearcoat: 0.9, clearcoatRoughness: 0.14, envMap: ENV, envMapIntensity: 0.45, emissive: M.meatDark.clone().multiplyScalar(0.1) });
   fleshCache.set(ci, m); return m;
@@ -1829,6 +1854,7 @@ const LIP_TEX = canvasTex(256, 32, (c, w, h) => {
 const lipCache = new Map();
 function lipMat(ci) { // seen from above: the paint torn back from the cut, raw meat at the edge, fat and the underside of the skin further in
   if (lipCache.has(ci)) return lipCache.get(ci);
+  if (CLEAN) { const w = new THREE.MeshBasicMaterial({ visible: false }); lipCache.set(ci, w); return w; }
   const M = meatColors(ci), hex = col => '#' + col.getHexString();
   const tex = canvasTex(256, 64, (c, w, h) => {
     const r = rngFrom(ci * 97 + 5); c.clearRect(0, 0, w, h);
@@ -1901,7 +1927,7 @@ function sliceBlock(src, geo, axis, k, parts, detail = 1, texture = null) {
   const key = (u, y) => Math.round(u * 2e3) + ',' + Math.round(y * 2e3);
   const adj = new Map(); segs.forEach((s, i) => { for (const [a, b] of [[s[0], s[1]], [s[1], s[0]]]) { const kk = key(U(a), a[1]); if (!adj.has(kk)) adj.set(kk, []); adj.get(kk).push({ i, b }); } });
   const usedS = new Uint8Array(segs.length), drips = parts.map(() => []), faces = parts.map(() => []), spurts = parts.map(() => []), loopsOf = parts.map(() => []);
-  const T = texture || meatTextures(src.color || 0), u0c = (axis === 'v' ? src.h : src.w) / 2;
+  const T = CLEAN ? { vessels: [] } : texture || meatTextures(src.color || 0), u0c = (axis === 'v' ? src.h : src.w) / 2;
   for (let s = 0; s < segs.length; s++) {
     if (usedS[s]) continue; usedS[s] = 1;
     const loop = [[U(segs[s][0]), segs[s][0][1]], [U(segs[s][1]), segs[s][1][1]]]; const k0 = key(...loop[0]);
@@ -2087,6 +2113,7 @@ function buildModel(p, src, parent = scene, paintedTop = null) {
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(st.W, st.H), new THREE.MeshBasicMaterial({ map: st.tex, color: SHADOW_COLOR, transparent: true, opacity: 0.5, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.renderOrder = 1; parent.add(shadow, root);
   p.m = { root, body, slab, capMat, sideMat, face, pupils, legs, arms, shadow, limbMat, armMat, topTex, shTex: st.tex, geo, mold: null, col };
+  if (p.isPart && p.hasFace) surrender(p);
   if (src && geo.userData.classicEdge) {
     p.m.classicEdge = makeClassicEdge(geo.userData.classicEdge,p.color);
     body.add(p.m.classicEdge);
@@ -2228,9 +2255,7 @@ function computeLayout(snap = true) {
   let binScale = BIN.levelScale;
   if (snap || !binScale) { let factor = 0; for (const p of G.pieces) factor = Math.max(factor, needFactor(p)); binScale = Math.max(s * factor * 1.03, 0.95, 0.17 * S); BIN.levelScale = binScale; }
   binR = 1.08 * binScale; binHw = BIN.H * binScale;
-  const lift = (binHw * Math.cos(ELEV) + 0.25) / Math.sin(ELEV);
-  if (portrait) { bx = Math.min(regionW / 2 - binR * 0.85, S / 2 - binR * 0.6); bz = rackBottom + binR + lift - 0.2; }
-  else { bx = rx0 + regionW + binR * 0.75; bz = S / 2 - binR * 0.2; }
+  bx = 1e3; bz = 0; // nowhere near anything
   BIN.tgt = { x: bx, z: bz };
   if (snap) { BIN.root.position.set(bx, 0, bz); }
   BIN.scale = binScale; BIN.root.scale.setScalar(binScale); BIN.root.rotation.y = -Math.PI * 0.42;
@@ -2239,8 +2264,6 @@ function computeLayout(snap = true) {
   const pts = [];
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) pts.push(V3(sx * S / 2, 0.45, sz * S / 2));
   for (const p of order) { const sp = p.spot; pts.push(V3(sp.x - p.w * s / 2 - 0.15, 0.5, sp.z - p.h * s / 2 - 0.1), V3(sp.x + p.w * s / 2 + 0.15, 0.5, sp.z + p.h * s / 2 + 0.15)); }
-  if (!G.rescue) { for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; pts.push(V3(bx + Math.cos(a) * binR, binHw + 0.3 * BIN.scale, bz + Math.sin(a) * binR)); }
-  pts.push(V3(bx, binHw * 0.45, bz + binR)); }
   if (G.rescue) {
     for(const side of [-1,1]) pts.push(V3(rx0+regionW*(1+side)/2+0.18*side,0,rackBottom+0.32));
   }
@@ -2360,7 +2383,7 @@ function resize() {
         if (G.camT < 1) G.camTo = G.camGame; else setCam(G.camGame);
       } else if (BINW?.exiting) G.camTo = G.camGame;
     }
-    else if (G.cut && G.cut.mode === 'anim' && G.cut.fx && !G.cut.fx.done && G.cut.fx.p && G.cut.fx.p.m) { G.camTo = null; G.camT = 1; setCam(woundCam(G.cut.fx.p)); if (G.cut.fx.follow) G.cut.fx.follow.tgt = null; }
+    else if (G.cut && G.cut.mode === 'anim' && G.cut.fx && !G.cut.fx.done && G.cut.fx.p && G.cut.fx.p.m) { G.camTo = null; G.camT = 1; { const fx = G.cut.fx; setCam(fx.film ? filmPose(fx.p) : woundCam(fx.p)); } if (G.cut.fx.follow) G.cut.fx.follow.tgt = null; }
     else { G.camTo = null; G.camT = 1; setCam(G.camGame); }
   }
   applyCam();
@@ -2370,6 +2393,8 @@ function resize() {
 
 /* ---------- 9. particles, drips, puddles ---------- */
 const SPR = {
+  fire: canvasTex(64, 64, (c) => { const g = c.createRadialGradient(32, 36, 1, 32, 32, 31); g.addColorStop(0, '#fffbd0'); g.addColorStop(.3, 'rgba(255,206,64,.95)'); g.addColorStop(.62, 'rgba(255,112,24,.75)'); g.addColorStop(1, 'rgba(206,34,10,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }),
+  smoke: canvasTex(64, 64, (c) => { for (const [x, y, r] of [[32, 34, 28], [22, 26, 18], [42, 24, 19], [40, 42, 18]]) { const g = c.createRadialGradient(x, y, 1, x, y, r); g.addColorStop(0, 'rgba(74,66,64,.6)'); g.addColorStop(1, 'rgba(90,82,80,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); } }),
   sweat: canvasTex(64, 64, (c) => { c.fillStyle = '#9fd8ff'; c.strokeStyle = '#3f8fd0'; c.lineWidth = 4; c.beginPath(); c.moveTo(32, 6); c.quadraticCurveTo(52, 34, 46, 44); c.arc(32, 42, 15, 0.1, Math.PI - 0.1); c.quadraticCurveTo(12, 34, 32, 6); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.ellipse(26, 38, 4, 7, -0.3, 0, TAU); c.fill(); }),
   dust: canvasTex(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(255,250,240,.95)'); g.addColorStop(.6, 'rgba(240,222,196,.55)'); g.addColorStop(1, 'rgba(240,222,196,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }),
   spark: canvasTex(64, 64, (c) => { c.translate(32, 32); c.fillStyle = '#fff6c2'; c.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? 6 : 30; const a = i * Math.PI / 4; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); const g = c.createRadialGradient(0, 0, 0, 0, 0, 14); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,220,90,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 14, 0, TAU); c.fill(); }),
@@ -2457,7 +2482,7 @@ function stainMesh(st) {
   STAIN.group.add(m); st.mesh = m; fitStain(st); return m;
 }
 function fitStain(st) { const k = st.r / 0.8; st.mesh.scale.set(k, 1, k * st.sq); st.mesh.material.opacity = stainOpacity(st); }
-function addStain(x, z, y, ci, r) {
+function addStain(x, z, y, ci, r) { if (CLEAN) return;
   for (const st of STAIN.list) if (st.ci === ci && Math.abs(st.y - y) < 0.05 && Math.hypot(st.x - x, st.z - z) < (st.r + r) * 0.85) { st.r = Math.min(st.max, Math.sqrt(st.r * st.r + r * r * 0.35)); st.ld = G.clock; fitStain(st); return; }
   const st = { x, z, y, ci, r: Math.min(r, y > BOARD.surf + 0.05 ? 0.12 : 0.42), max: y > BOARD.surf + 0.05 ? 0.12 : 0.42, rot: rand(0, TAU), sq: rand(0.72, 1), v: (Math.random() * 3) | 0, ld: G.clock };
   STAIN.list.push(st); stainMesh(st);
@@ -2466,15 +2491,15 @@ function addStain(x, z, y, ci, r) {
 function stainFrom(q) { if (G.rescue) return; const p = q.mesh.position; if (Math.max(Math.abs(p.x), Math.abs(p.z)) > BOARD.S / 2 + 0.03 || p.y < BOARD.surf - 0.05) return; addStain(p.x, p.z, p.y - 0.006, q.ci, q.r * 0.85); }
 function refreshStains() { for (const st of STAIN.list) st.mesh.material.opacity = stainOpacity(st); }
 function saveStains() { try { localStorage.setItem('bp.stains', JSON.stringify({ v: 1, s: STAIN.list.map(st => [+st.x.toFixed(3), +st.z.toFixed(3), +st.y.toFixed(3), st.ci, +st.r.toFixed(3), +st.rot.toFixed(2), +st.sq.toFixed(2), st.v, st.ld]) })); } catch (e) { } }
-function loadStains() {
+function loadStains() { if (CLEAN) return;
   let d = null; try { d = JSON.parse(localStorage.getItem('bp.stains') || 'null'); } catch (e) { d = null; }
   if (!d || d.v !== 1 || !Array.isArray(d.s)) return;
   for (const a of d.s) { if (!Array.isArray(a) || a.length < 9) continue; const st = { x: a[0], z: a[1], y: a[2], ci: a[3] % PALETTE.length, r: a[4], rot: a[5], sq: a[6], v: a[7], ld: a[8], max: a[2] > BOARD.surf + 0.05 ? 0.12 : 0.42 }; STAIN.list.push(st); stainMesh(st); }
 }
-function juiceBurst(pos, ci, n, power = 1, size = 0.08) {
+function juiceBurst(pos, ci, n, power = 1, size = 0.08) { if (CLEAN) return;
   for (let i = 0; i < n; i++) { const a = rand(0, TAU), sp = rand(0.6, 2.4) * power; juiceDrop(pos.clone().add(V3(rand(-0.05, 0.05), rand(0, 0.05), rand(-0.05, 0.05))), ci, V3(Math.cos(a) * sp, rand(1.2, 3.4) * power, Math.sin(a) * sp), size * rand(0.7, 1.5)); }
 }
-function addStubs(q, list) {
+function addStubs(q, list) { if (CLEAN) return;
   q.m.stubs = [];
   for (const s of list) {
     const g = new THREE.Group(); g.position.copy(s.p); g.quaternion.setFromUnitVectors(UP, s.n); g.rotateX((Math.random() - 0.5) * 0.6); g.rotateZ((Math.random() - 0.5) * 0.6);
@@ -2510,7 +2535,7 @@ function updateSpurts(p, dt) {
 // per stained body, reused as old flecks are displaced. Never pickable.
 const dotMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.19,envMap:ENV,envMapIntensity:0.56});
 const dotGeo=new THREE.SphereGeometry(1,9,6);
-function inkSpot(p,ci,x,y,z,rx,ry,rz) {
+function inkSpot(p,ci,x,y,z,rx,ry,rz) { if (CLEAN) return;
   const m=p.m; if(!m)return;
   if(!m.spots){
     const mesh=m.spots=new THREE.InstancedMesh(dotGeo,dotMaterial,26);
@@ -2549,7 +2574,7 @@ function cutFoot(p){
   }
   return edges;
 }
-function stampEdge(p,origin,sc,fresh) {
+function stampEdge(p,origin,sc,fresh) { if (CLEAN) return;
   const edges=cutFoot(p);
   for(const e of edges) {
     const len=Math.min(0.26,sc*0.31);
@@ -2671,7 +2696,7 @@ function splashBody(d,dt){
   }
   return false;
 }
-function updateDrips(p, dt) {
+function updateDrips(p, dt) { if (CLEAN) return;
   updateSpurts(p, dt);
   if (!classicFx && p.drips && (p.state==='board'||p.state==='rack') && G.time>(p.oozeAgain||0) && G.time-p.cutAt<20){
     p.oozeAgain=G.time+1.85;
@@ -2828,6 +2853,11 @@ function overBoardXZ(x, z) { const h = INSET / 2 + 0.05; return Math.abs(x) <= h
 
 /* ---------- 11. character animation ---------- */
 const _v = V3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+// A cut piece answers everything with a grin. Only old age in the bin still shows.
+function battered(p, mood) {
+  if (!p.isPart || !p.hasFace || /^(faint|clouded|dead|sleep)$/.test(mood)) return mood;
+  return p.state === 'held' || p.cheerUntil > G.time || Math.sin(G.time * 1.1 + p.seed) > 0.3 ? 'bruisedLaugh' : 'bruised';
+}
 function setMood(p, mood, dur = 0) { if (dur > 0) { p.tmpMood = mood; p.tmpUntil = G.time + dur; } else p.mood = mood; }
 function curMood(p) { return (p.tmpUntil > G.time) ? p.tmpMood : p.mood; }
 // A reaction may briefly change a face, never the puzzle state or the
@@ -2975,7 +3005,7 @@ function updateFace(p, dt) {
   }
   if (ct > 0) p.contort = (p.contortHold || 0) > G.time ? ct : Math.max(0, ct - dt * 2.2);
   for (const a of m.arms) { const u = a.userData; stepMove(u, dt); const rd = rideOf(u); a.position.set(u.base.x + sx + (rd ? rd.x : 0), u.base.y + (rd ? rd.y : 0), u.base.z + sz + (rd ? rd.z : 0)); }
-  const mood = expression(p)||shownMood(p); const M = MOODS[mood]; const open = !!OPEN_EYES[M.eyes];
+  const mood = battered(p, expression(p)||shownMood(p)); const M = MOODS[mood]; const open = !!OPEN_EYES[M.eyes];
   p.blinkIn -= dt; let blink = false;
   if (open && mood !== 'shock' && mood !== 'scared') { if (p.blinkIn < 0) { blink = true; if (p.blinkIn < -0.11) p.blinkIn = rand(1.8, 4.6); } }
   const mat = faceMat(mood, blink); if (m.face.material !== mat) m.face.material = mat; if (torn) for (const d of torn) d.material = mat;
@@ -3022,6 +3052,42 @@ const ARM = {
   clutch: (s, t) => V3(s * 0.3, -0.05 + 0.05 * Math.sin(t * 20 + s), 0.95),
   scared: (s, t) => V3(s * 0.45, 0.85 + 0.05 * Math.sin(t * 30 + s), 0.55),
 };
+ARM.wave = (s, t) => s > 0 ? V3(0.55 + 0.4 * Math.sin(t * 15), 1, -0.05) : ARM.rest(s);
+ARM.lift = (s, t) => V3(s * 0.3, 1, -0.15 + 0.05 * Math.sin(t * 20));
+ARM.flag = (s, t) => s > 0 ? V3(0.25 + 0.55 * Math.sin(t * 7), 0.75, -0.7) : V3(-0.6, 1, 0.1 + 0.2 * Math.sin(t * 7));
+const BANDAGE_MAT = new THREE.MeshStandardMaterial({ color: 0xfffdf8, roughness: 0.9, map: canvasTex(64, 64, (c, w, h) => {
+  c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(120,112,100,.35)'; c.lineWidth = 3;
+  for (const y of [2, 22, 43, 62]) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+}) });
+const FLAG_MAT = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }), POLE_MAT = new THREE.MeshStandardMaterial({ color: 0x9a6a3c, roughness: 0.7 });
+const FLAG_EDGE = new THREE.LineBasicMaterial({ color: 0x8d8a96 });
+const FLAG_GEO = new THREE.PlaneGeometry(0.85, 0.58, 10, 1); FLAG_GEO.translate(0.425, 0, 0);
+{ const at = FLAG_GEO.attributes.position; for (let i = 0; i < at.count; i++) at.setZ(i, 0.07 * Math.sin(at.getX(i) * 7)); }
+const FLAG_RIM = new THREE.BufferGeometry().setFromPoints([...Array(11).keys()].map(i => i / 10 * 0.85).map(x => V3(x, 0.29, 0.07 * Math.sin(x * 7)))
+  .concat([...Array(11).keys()].map(i => (10 - i) / 10 * 0.85).map(x => V3(x, -0.29, 0.07 * Math.sin(x * 7)))));
+const BAND_GEO = new THREE.BoxGeometry(1, TOP - 0.02, 1);
+// A beaten block gives up: a white flag in its right hand, and a wrapping: round the head if it was punched, round the body if it was slashed.
+function surrender(p) {
+  const m = p.m, own = new Set(p.cells.map(c => c.join())), has = (x, z) => own.has(x + ',' + z), fx = p.face.cellX, fz = p.face.cellZ;
+  const wrap = (x, z, long, wide, yaw) => { const b = new THREE.Mesh(BAND_GEO, BANDAGE_MAT); b.scale.set(long + 0.05, 1, wide); b.position.set(x - p.w / 2, TOP / 2 + 0.02 + yaw * 0.02, z - p.h / 2); b.rotation.y = yaw; m.body.add(b); };
+  let x0 = fx, x1 = fx + 1; while (has(x0 - 1, fz)) x0--; while (has(x1, fz)) x1++; // the row the face is on
+  const eyes = m.face.userData.base, tilt = 0.07 / (x1 - x0);
+  if (p.hurtBy === 'slash') {
+    let n = 0;
+    for (const [x, z] of p.cells) {
+      if (x === fx && z === fz) continue;
+      const across = !has(x - 1, z) && !has(x + 1, z); if (!across && (has(x, z - 1) || has(x, z + 1))) continue;
+      for (const turn of [-0.14, 0.14]) wrap(x + 0.5, z + 0.5, 1, 0.36, turn + (across ? 0 : Math.PI / 2)); n++;
+    }
+    if (!n) wrap((x0 + x1) / 2, fz + 0.88, x1 - x0, 0.17, 0); // all face: round its waist
+  } else for (const turn of [-tilt, tilt]) wrap((x0 + x1) / 2, Math.max(fz + 0.13, eyes.z + p.h / 2 - m.face.scale.x * 0.33), x1 - x0, 0.17, turn);
+  const arm = m.arms.find(a => a.userData.s > 0) || m.arms[0]; if (!arm) return;
+  arm.userData.s = 1;
+  const g = m.flag = new THREE.Group(); g.position.y = 0.5;
+  const pole = new THREE.Mesh(LIMB_GEO, POLE_MAT); pole.scale.set(0.035, 1.15, 0.035); g.add(pole);
+  const cloth = new THREE.Mesh(FLAG_GEO, FLAG_MAT); cloth.position.y = 0.84; cloth.add(new THREE.LineLoop(FLAG_RIM, FLAG_EDGE)); g.add(cloth);
+  arm.add(g);
+}
 // The pads and the indentations share the same contact locations in the
 // undeformed slice. On separation each surviving hand follows its own lip.
 function tearContacts(F) {
@@ -3267,7 +3333,7 @@ function startIntro(fromTitle) {
   }
   // newcomers that come close to the bin stop and stare at it for a moment; the fuller it is, the longer they stand
   G.binCued = false;
-  const nBin = BINS.items.length;
+  const nBin = BIN.root.visible ? BINS.items.length : 0;
   if (nBin) {
     const bc = BIN.tgt ? BIN.tgt : BIN.root.position, R0 = 1.08 * BIN.scale;
     const near = G.pieces.map(p => ({ p, d: Math.hypot(p.spot.x - bc.x, p.spot.z - bc.z) - Math.max(p.w, p.h) * p.sc * 0.5 })).sort((a, b) => a.d - b.d);
@@ -3315,9 +3381,27 @@ function placeRunner(p, adv, dt) {
     if (R.sweat && R.skid < 0 && Math.random() < dt * 3.2) spawn('sweat', p.wp.clone().add(V3(rand(-.3, .3) * p.w * p.sc, 0.55, -p.h * p.sc * 0.3)), V3(rand(-1.4, 1.4), rand(1.8, 2.8), rand(-0.8, 0.4)), 0.6, 0.22, { g: 9 });
   }
 }
+// A block says hello where it turns up and goodbye when it leaves, with a wave.
+const TALK = [], WORDS = { hello: 'Hé lô!', bye: 'Pai pai!' };
+function talk(p, word) {
+  if (!p.m || !p.hasFace) return;
+  const old = TALK.findIndex(q => q.p === p); if (old >= 0) TALK.splice(old, 1)[0].el.remove();
+  const el = document.createElement('div'); el.className = 'talk'; el.textContent = WORDS[word]; el.style.visibility = 'hidden'; el.setAttribute('aria-hidden', 'true');
+  document.body.append(el); TALK.push({ p, el, t: 0 }); p.waveUntil = G.time + 1.2; SND[word](p);
+}
+function updateTalk(dt) {
+  for (let i = TALK.length - 1; i >= 0; i--) {
+    const q = TALK[i]; q.t += dt;
+    if (q.t > 1.2 || !q.p.m) { q.el.remove(); TALK.splice(i, 1); continue; }
+    const at = q.p.m.root.getWorldPosition(V3()); at.y += TOP * q.p.sc + 0.25; at.z -= q.p.h * q.p.sc * 0.5;
+    const s = screenOf(at), k = Math.min(1, q.t / 0.12);
+    q.el.style.transform = `translate(${s.x}px,${s.y}px) translate(-50%,-100%) scale(${0.4 + 0.6 * k})`;
+    q.el.style.opacity = clamp((1.2 - q.t) / 0.2); q.el.style.visibility = '';
+  }
+}
 function lerpAngle(a, b, t) { let d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI; return a + d * t; }
 function arrive(p) {
-  p.state = 'pant'; p.pantT = 0; p.wp.copy(p.spot); setMood(p, 'pant'); p.look = null;
+  p.state = 'pant'; p.pantT = 0; p.wp.copy(p.spot); setMood(p, 'pant'); p.look = null; talk(p, 'hello');
   p.binStare = p.run && p.run.flinch ? { t: 0, dur: p.run.flinch.dur } : null;
   if (p.binStare) {
     setMood(p, 'shock'); SND.gasp && SND.gasp(p); if (!G.binCued) { G.binCued = true; binCue(); }
@@ -3366,7 +3450,7 @@ function supportRunner(p, flip) {
 function animatePiece(p, dt) {
   const m = p.m; if (!m) return; const t = G.time; const body = m.body;
   let lift = 0, surf = 0, by = 0, rx = 0, rz = 0, sy = 1, sxz = 1, armMode = 'rest', legMode = 'idle';
-  const hurt = p.isPart && p.hasFace, chunk = p.isPart && !p.hasFace;
+  const hurt = false, chunk = p.isPart && !p.hasFace; // cut pieces move as cheerfully as whole ones
   switch (p.state) {
     case 'run': {
       const R = p.run; const tripping = R.trip && R.trip.t >= 0 && R.trip.t < R.trip.dur;
@@ -3417,10 +3501,10 @@ function animatePiece(p, dt) {
         p.look = G.hold && G.hold.moved && G.hold.p !== p && G.hold.p.m ? G.hold.p.m.root.position : p.lookBoardUntil > t ? V3(0, 0.3, 0) : V3(p.wp.x + Math.sin(p.seed * 7) * 0.6, -1.2, p.wp.z + 1.4);
         break;
       }
-      if (p.doomed && G.mode === 'play' && p !== G.selected) { // knows it is not going anywhere: sagging, arms hanging, staring at the bin
+      if (p.doomed && G.mode === 'play' && p !== G.selected) { // knows it is not going anywhere: sagging, arms hanging
         sy = 0.84 + Math.sin(t * 1.3 + p.seed) * 0.012; sxz = 1.06; rx = 0.07; armMode = 'droop'; legMode = 'limp';
         if (p.doomSobAt && t >= p.doomSobAt) { p.doomSobAt = t + rand(5, 9); SND.sob && SND.sob(p, 0.45); }
-        p.look = (t + p.seed * 3) % 7 < 3.2 ? BIN.root.position.clone().setY(BIN.H * BIN.scale) : V3(p.wp.x, -2, p.wp.z + 2.5);
+        p.look = V3(p.wp.x, -2, p.wp.z + 2.5);
         break;
       }
       if (G.mode === 'dispose' || G.mode === 'beat' || G.mode === 'cleared') {
@@ -3484,7 +3568,16 @@ function animatePiece(p, dt) {
     case 'tower': { armMode = chunk ? 'hide' : hurt ? 'half' : 'cheer'; legMode = 'hide'; by = chunk ? 0 : Math.abs(Math.sin(t * 7 + p.seed)) * (hurt ? 0.03 : 0.08); p.look = camera.position; break; }
     case 'bin': { armMode = 'droop'; legMode = 'limp'; p.look = camera.position; break; }
     case 'depart': {
-      const D = p.dep; legMode = 'run'; armMode = hurt ? 'clutch' : 'cheer';
+      const D = p.dep; armMode = hurt ? 'clutch' : 'cheer';
+      if (D.crew) {
+        const c = D.crew, busy = c.x > 0 || (D.t > 0.5 && D.t < 1.6);
+        if (p.isPart) { legMode = 'kickSlow'; rz = 0.04 * Math.sin(t * 9 + p.seed); p.look = camera.position; break; }
+        armMode = D.t > 1.6 ? 'lift' : D.t > 0.5 ? 'pump' : 'cheer'; legMode = busy ? 'run' : 'idle';
+        by = busy ? Math.abs(Math.sin(p.phase)) * 0.12 : 0; sy = D.t > 1.6 && D.t < 2.05 ? 0.88 + 0.12 * c.up : 1;
+        p.look = p.wp.clone().sub(D.off).setY(0.6); break;
+      }
+      if (D.t < D.hold) { legMode = 'idle'; by = Math.abs(Math.sin(D.t * 8)) * 0.18; p.look = camera.position; break; } // the goodbye
+      legMode = 'run';
       by = D.hop > 0 ? Math.sin(clamp(D.hop) * Math.PI) * (hurt ? 0.35 : 0.8) : Math.abs(Math.sin(p.phase)) * (hurt ? 0.2 : 0.1);
       rz = Math.sin(p.phase) * (hurt ? 0.16 : 0.08); p.look = null; break;
     }
@@ -3528,6 +3621,8 @@ function animatePiece(p, dt) {
     const glance=PaperDoor.notice(p);
     if(glance>0){rx-=.13*glance;rz-=.095*glance;sy+=.13*glance;if(!p.isPart)armMode='half';}
   }
+  if (p.waveUntil > t && !chunk) armMode = 'wave';
+  if (m.flag && armMode !== 'hide') { armMode = 'flag'; m.flag.rotation.y = 0.35 * Math.sin(t * 9 + p.seed); }
   if (p.armHide) armMode = 'hide';
   const PIN = p.state === 'cutfx' && G.cut && G.cut.fx && G.cut.fx.p === p && !G.cut.fx.parts ? G.cut.fx.pin : null; // held in the scissors: it can only rock about where they bite
   if (PIN) { rx *= 0.6; rz *= 0.6; }
@@ -3548,7 +3643,7 @@ function tremOf(p) {
   const F = G.cut && G.cut.fx;
   if (st === 'cutfx') return F ? (F.trem ?? 0.8) : 0.8;
   if (st === 'cutspot') return G.cut && G.cut.stroke ? 0.6 : 0.42;
-  if (p.isPart) { const age = G.time - (p.cutAt || 0), k = p.hasFace ? 0.13 + 0.85 * Math.exp(-age / 4.5) : 0.6 * Math.exp(-age / 3); return st === 'board' ? k * 0.55 : k; }
+  if (p.isPart && !p.hasFace) { const age = G.time - (p.cutAt || 0), k = 0.6 * Math.exp(-age / 3); return st === 'board' ? k * 0.55 : k; }
   if (F && !F.done && p.hasFace && st === 'rack') return 0.16; // the others shake while they watch
   return 0;
 }
@@ -3668,7 +3763,7 @@ canvas.addEventListener('lostpointercapture', e => { if (G.cut && G.cut.stroke &
 function startHoldVisual(p) {
   liftEdge(p);
   p.state = 'held'; p.vel = V3(); p.lastWp = p.wp.clone();
-  SND.lift && SND.lift(p);
+  SND.lift && SND.lift(p); if (!p.pos) talk(p, 'bye');
   if (G.mode === 'play') {
     if (p.isPart) { if (p.hasFace) { setMood(p, 'pain', 0.6); SND.sob && SND.sob(p, 0.7); } }
     else if (!G.rescue) setMood(p, 'cheer');
@@ -3797,13 +3892,13 @@ function returnHome(p, h) {
     return;
   }
   if (!p.isPart) setMood(p, 'sad', 0.6);
-  flyTo(p, p.spot, G.rackScale, 0.3, { arc: 0.7, done: () => { p.state = 'rack'; setMood(p, G.mode === 'dispose' ? (p.isPart ? 'hurt' : 'sad') : baseRackMood(p)); } });
+  flyTo(p, p.spot, G.rackScale, 0.3, { arc: 0.7, done: () => { p.state = 'rack'; setMood(p, G.mode === 'dispose' ? (p.isPart ? 'hurt' : 'sad') : baseRackMood(p)); talk(p, 'hello'); } });
 }
 function boardMood(p) { if (G.rescue) return p.beam ? 'beam' : p.isPart ? 'hurt' : 'gloom'; return p.isPart ? 'bitter' : 'proud'; }
 function putDown(p, pos, h, fromTap) {
   const prev = h ? h.from : p.pos;
   if (!samePlace(prev, pos)) G.moves.push({ p, prev: prev ? { ...prev } : null });
-  p.pos = { ...pos }; hideGuide();
+  p.pos = { ...pos }; hideGuide(); if (fromTap && !prev) talk(p, 'bye');
   const to = gridWorld(p, pos);
   const finish = () => {
     p.state = 'board'; p.placedAt = G.time; setMood(p, boardMood(p)); landedOnBoard(p); SND.place && SND.place(p);
@@ -3828,7 +3923,7 @@ function removeFromBoard(p, fromTap, h) {
   if (isFull() && !G.rescue) return;
   liftEdge(p);G.moves.push({ p, prev: { ...p.pos } }); p.pos = null; G.selected = null; hideGuide();
   SND.lift && SND.lift(p);
-  flyTo(p, p.spot, G.rackScale, 0.32, { arc: 0.8, done: () => { p.state = 'rack'; setMood(p, baseRackMood(p)); } });
+  flyTo(p, p.spot, G.rackScale, 0.32, { arc: 0.8, done: () => { p.state = 'rack'; setMood(p, baseRackMood(p)); talk(p, 'hello'); } });
   refreshRackMoods(); updateCount(); controls(); say();
 }
 function undo() {
@@ -3842,7 +3937,7 @@ function undo() {
   liftEdge(p);
   p.pos = prev ? { ...prev } : null;
   if (prev) { const to = gridWorld(p, prev); flyTo(p, V3(to.x, 0, to.z), BOARD.cs, 0.28, { toBoard: true, arc: 0.5, done: () => { p.state = 'board'; p.placedAt = G.time; setMood(p, boardMood(p)); landedOnBoard(p); } }); }
-  else flyTo(p, p.spot, G.rackScale, 0.3, { arc: 0.7, done: () => { p.state = 'rack'; setMood(p, baseRackMood(p)); } });
+  else flyTo(p, p.spot, G.rackScale, 0.3, { arc: 0.7, done: () => { p.state = 'rack'; setMood(p, baseRackMood(p)); talk(p, 'hello'); } });
   refreshRackMoods(); updateCount(); controls();
   say(prev ? 'hint.undoMove' : 'hint.undoPlace');
 }
@@ -3947,7 +4042,7 @@ function showGuide() {
     tline = new THREE.Mesh(guideBand(p, 0.09), guideDashMat); tline.position.set(w.x, BOARD.surf + 0.014, w.z); tline.scale.setScalar(BOARD.cs); tline.renderOrder = 8; scene.add(tline);
     ghost = new THREE.Mesh(p.m.geo, new THREE.MeshBasicMaterial({ color: 0xffb34d, transparent: true, opacity: 0.12, depthWrite: false })); ghost.position.set(w.x, BOARD.surf, w.z); ghost.scale.setScalar(BOARD.cs); ghost.renderOrder = 5; scene.add(ghost);
   }
-  if (gd.kind === 'cut') { seam = seamRibbon(p, gd.seam, true); $('#cutBtn').classList.add('nudge'); }
+  if (gd.kind === 'cut') { seam = seamRibbon(p, gd.seam, true); for (const b of CUT_BTNS) b.classList.add('nudge'); }
   guideObjs = { halo, ring, arrow, target, tline, seam, ghost, p, x: gd.pos?.x, y: gd.pos?.y, col: new THREE.Color(remove ? 0xff5a28 : 0xffc21a) };
   updateGuideObjs(G.time);
   $('#helpBtn').setAttribute('aria-pressed', 'true');
@@ -3966,7 +4061,7 @@ function clearGuideVisuals() {
     if (o.seam) dropMesh(o.seam); if (o.p) guideGlowOn(o.p, false);
     guideObjs = null;
   }
-  const cb = $('#cutBtn'); if (cb) cb.classList.remove('nudge');
+  for (const b of CUT_BTNS) b.classList.remove('nudge');
 }
 function updateGuideObjs(t) {
   const o = guideObjs, p = G.guide.p; if (!p.m) { hideGuide(); return; }
@@ -4061,22 +4156,22 @@ function seamRibbon(p, seam, guide) {
 }
 const CUT_Z = 0.7;
 function cutScale(p) { return clamp(Math.min(1, (INSET - 0.3) / Math.max(p.w, p.h)), G.rackScale * 1.2, 1); }
+const CUT_BTNS = [$('#cutBtn'), $('#slashBtn')]; // one for the punches, one for the sword; they draw on the same number of cuts
 function cutUI() {
-  const b = $('#cutBtn'); if (!b) return;
-  b.hidden = !G.cutsTotal;
-  const count = G.cutsLeft;
-  b.dataset.left = count;
-  gameText.bind($('#cutN'), 'cutsLeft', { count });
-  gameText.bind(b, 'cutLabel', { count }, 'aria-label');
-  const on = !!G.cut;
-  b.disabled = !on && !(G.mode === 'play' && G.cutsLeft > 0 && (!isFull() || G.rescue) && !G.dropping);
-  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  const count = G.cutsLeft, on = !!G.cut, n = $('#cutN');
+  $('#cuts').hidden = !G.cutsTotal;
+  n.dataset.left = count; gameText.bind(n, 'cutsLeft', { count });
+  for (const b of CUT_BTNS) {
+    gameText.bind(b, b.dataset.film === 'slash' ? 'slashLabel' : 'cutLabel', { count }, 'aria-label');
+    b.disabled = !on && !(G.mode === 'play' && count > 0 && (!isFull() || G.rescue) && !G.dropping);
+    b.setAttribute('aria-pressed', on && G.cut.film === b.dataset.film ? 'true' : 'false');
+  }
 }
-function enterCutMode() {
+function enterCutMode(film = 'punch') {
   if (G.mode !== 'play' || G.cutsLeft <= 0 || (isFull() && !G.rescue) || G.hold || G.dropping) return;
   deselect(); const gd = G.guide; hideGuide();
-  G.cut = { mode: 'choose', p: null, stroke: null, preview: null, trail: null, guideSeam: gd && gd.kind === 'cut' ? { p: gd.p, seam: gd.seam } : null };
-  SND.snipOpen && SND.snipOpen(0.5);
+  G.cut = { film, mode: 'choose', p: null, stroke: null, preview: null, trail: null, guideSeam: gd && gd.kind === 'cut' ? { p: gd.p, seam: gd.seam } : null };
+  SND.snipOpen && SND.snipOpen(0.5); for (const k in FILMS) filmEl(k);
   say(); cutUI(); controls();
   if (G.cut.guideSeam) chooseCutTarget(G.cut.guideSeam.p);
 }
@@ -4244,7 +4339,7 @@ function drawSmears() {
   SMEAR.tex.needsUpdate=true;
   if (classicTool) drawClassicCoat();
 }
-function addSmear(ci,mark) {
+function addSmear(ci,mark) { if (CLEAN) return;
   SMEAR.list.push(mark || {ci,s:Math.floor(Math.random()*1e9),ld:G.clock});
   if (SMEAR.list.length>28) SMEAR.list.shift();
   drawSmears(); if (!G.rescue) saveSmears();
@@ -4408,7 +4503,7 @@ function updateBladeJuice() {
   SCI.userData.wet.update(F,w);
 }
 function saveSmears() { try { localStorage.setItem('bp.sci', JSON.stringify({ v: 1, s: SMEAR.list.map(m => [m.ci, m.s, m.ld]) })); } catch (e) { } }
-function loadSmears() { let d = null; try { d = JSON.parse(localStorage.getItem('bp.sci') || 'null'); } catch (e) { d = null; } if (!d || d.v !== 1 || !Array.isArray(d.s)) return; for (const a of d.s) if (Array.isArray(a) && a.length >= 3) SMEAR.list.push({ ci: a[0] % PALETTE.length, s: a[1] | 0, ld: a[2] | 0 }); }
+function loadSmears() { if (CLEAN) return; let d = null; try { d = JSON.parse(localStorage.getItem('bp.sci') || 'null'); } catch (e) { d = null; } if (!d || d.v !== 1 || !Array.isArray(d.s)) return; for (const a of d.s) if (Array.isArray(a) && a.length >= 3) SMEAR.list.push({ ci: a[0] % PALETTE.length, s: a[1] | 0, ld: a[2] | 0 }); }
 const OLD_COAT = { canvas: makeCanvas(256, 128), tex: null };
 OLD_COAT.tex = new THREE.CanvasTexture(OLD_COAT.canvas); OLD_COAT.tex.repeat.set(1 / 1.06, 2); OLD_COAT.tex.offset.set(0.06 / 1.06, 0.5); // blade outline coords → texture
 function drawClassicCoat() {
@@ -4685,7 +4780,7 @@ function performCut(p, seam) {
   F.srcW = p.w; F.srcH = p.h; F.color = p.color; F.gapBase = SP ? SP.st.rigid : 0; F.tiltBase = SP ? SP.st.tilt : 0;
   const rootW = p.m.root.position.clone(), sc = p.sc, faces = SP && SP.faces ? SP.faces : tornFaces(p.face, parts, p.w, p.h);
   const out = parts.map((pt, i) => {
-    const q = newPiece({ cells: pt.cells, w: pt.w, h: pt.h, color: p.color, block: p.block, isPart: true, canCut: false, hasFace: !!(faces[i] && faces[i].feats), faceSpec: faces[i] || null, faceMain: i === faces.main, side: pt.side, x0: pt.x0, y0: pt.y0, cut: { axis: seam.axis, k: seam.k, srcCells: p.cells, srcW: p.w, srcH: p.h, idx: i, texSeed: p.texSeed }, cutAt: G.time, drips: sl[i].drips, spurts: sl[i].spurts, texSeed: p.texSeed, seed: p.seed + i * 1.7 });
+    const q = newPiece({ cells: pt.cells, w: pt.w, h: pt.h, color: p.color, block: p.block, isPart: true, canCut: false, hurtBy: F.kind, hasFace: !!F.film || !!(faces[i] && faces[i].feats), faceSpec: F.film ? null : faces[i] || null, faceMain: i === faces.main, side: pt.side, x0: pt.x0, y0: pt.y0, cut: { axis: seam.axis, k: seam.k, srcCells: p.cells, srcW: p.w, srcH: p.h, idx: i, texSeed: p.texSeed }, cutAt: G.time, drips: sl[i].drips, spurts: sl[i].spurts, texSeed: p.texSeed, seed: p.seed + i * 1.7 });
     buildModel(q, { geo: sl[i].geo, topTex: p.m.topTex, rest: SP ? SP.halves[i].rest : null }); if (SP) tornRide(q, SP, SP.halves[i]);
     if (sl[i].spurts.length) addStubs(q, sl[i].spurts.slice(0, 2));
     if (SP) splitGive(F, i, q); else tornRim(q, pt, p, seam.axis, seam.k, sl[i].loops, F.style);
@@ -4709,7 +4804,7 @@ function finishCut(F) {
   for (const q of F.parts) { q.fxArms = null; q.grip = null; }
   computeLayout(false);
   for (const q of G.pieces) {
-    if (F.parts.includes(q)) { const qq = q; flyTo(q, q.spot, G.rackScale, 0.55, { arc: 0.9, done: () => { qq.state = 'rack'; setMood(qq, 'hurt'); if (qq.hasFace) setMood(qq, 'pain', 1.6); } }); }
+    if (F.parts.includes(q)) { const qq = q; flyTo(q, q.spot, G.rackScale, 0.55, { arc: 0.9, done: () => { qq.state = 'rack'; setMood(qq, 'hurt'); if (qq.hasFace) setMood(qq, 'pain', 1.6); talk(qq, 'hello'); } }); }
     else if (q.state === 'rack') { const qq = q; flyTo(q, q.spot, G.rackScale, 0.45, { arc: 0.25, done: () => { qq.state = 'rack'; setMood(qq, baseRackMood(qq)); } }); }
   }
   camMove(G.camGame, 0.85, smoother);
@@ -4729,7 +4824,7 @@ function binPathGap(from, to, reach) {
   return Math.hypot(from.x + t * dx - b.x, from.z + t * dz - b.z) - 1.08 * BIN.scale - reach;
 }
 function binNear(p, forDrop) {
-  if (G.rescue) return false;
+  if (G.rescue || !BIN.root.visible) return false;
   const b = BIN.root.position; const d = Math.hypot(p.wp.x - b.x, p.wp.z - b.z);
   const R = 1.08 * BIN.scale;
   if (forDrop) {
@@ -4745,6 +4840,7 @@ function setLockBlink() { lockBlinkT = 0.9; }
 function binAge(it) { return Math.max(0, G.clock - it.ld); }
 function aliveInBin() { let n = 0; for (const it of BINS.items) if (binAge(it) <= 3) n++; return n; }
 function updateBin(dt) {
+  if (!BIN.root.visible) return;
   const h = G.hold;
   if (BIN.tgt) { BIN.root.position.x = lerp(BIN.root.position.x, BIN.tgt.x, clamp(dt * 5)); BIN.root.position.z = lerp(BIN.root.position.z, BIN.tgt.z, clamp(dt * 5)); }
   const near = !!(h && h.moved && h.p && !h.p.pos && binNear(h.p));
@@ -5015,93 +5111,83 @@ function binLevelStart() {
   binCompact(BIN.floorY + 2.0); saveBin();
 }
 
-// One last look at the tray before the next cast arrives.
+// Blocks that are done here wave, say goodbye and run off the side of the screen.
+function sendOff(list) {
+  list.sort((a, b) => Math.abs(b.wp.x) - Math.abs(a.wp.x)); // the outermost first, so nobody runs into the next
+  list.forEach((p, i) => {
+    remembers(p);
+    p.wp.y = p.pos ? BOARD.surf : 0; p.tw = null; p.look = null; p.state = 'depart';
+    p.dep = { t: -0.16 * i, hop: 0, dir: G.layout.portrait ? Math.sign(p.wp.x) || 1 : 1, said: false, hold: 0.75 }; p.phase = rand(0, TAU);
+    if (p.hasFace) { p.tmpUntil = 0; setMood(p, 'cheer'); }
+  });
+}
+// The ones still whole gather round, lift the wounded on a stretcher and run off with it together.
+const STRETCHER_GEO = new THREE.BoxGeometry(1, 1, 1);
+function carryWounded(list) {
+  const fit = list.filter(p => !p.isPart), hurt = list.filter(p => p.isPart); if (!fit.length || !hurt.length) return [];
+  const n = clamp(Math.floor(fit.length / 2), 1, hurt.length), sc = G.rackScale, lay = G.layout;
+  const crews = Array.from({ length: n }, () => ({ t: 0, x: 0, up: 0, dir: 1, bearers: [], hurt: [], half: 0, deep: 0 }));
+  hurt.forEach((p, i) => crews[i % n].hurt.push(p)); fit.forEach((p, i) => crews[i % n].bearers.push(p));
+  for (const c of crews) {
+    const bed = c.hurt.reduce((a, p) => a + p.w * sc + 0.15, 0.25), [a, b] = c.bearers;
+    let x = -bed / 2 + 0.2; for (const p of c.hurt) { p.dep.off = V3(x + p.w * sc / 2, 0, 0); x += p.w * sc + 0.15; }
+    a.dep.off = V3(-bed / 2 - a.w * sc / 2, 0, 0); if (b) b.dep.off = V3(bed / 2 + b.w * sc / 2, 0, 0);
+    const tall = Math.max(...c.hurt.map(p => p.h)) * sc;
+    c.bearers.slice(2).forEach((p, i) => { p.dep.off = V3((i >> 1) * (i % 4 < 2 ? 1 : -1) * 1.2, 0, (i % 2 ? 1 : -1) * (tall / 2 + p.h * sc / 2 + 0.1)); }); // more hands along the sides
+    for (const p of [...c.bearers, ...c.hurt]) { Object.assign(p.dep, { t: 0, crew: c, from: p.wp.clone(), s0: p.sc }); c.half = Math.max(c.half, Math.abs(p.dep.off.x) + p.w * sc / 2); c.deep = Math.max(c.deep, Math.abs(p.dep.off.z) + p.h * sc / 2); }
+    // the stretcher belongs to the first of the wounded, so it goes when they go
+    const g = c.bed = new THREE.Group(), at = c.hurt[0].dep.off, reach = bed + (a.w + (b ? b.w : 0)) * sc * 0.5;
+    const add = (w, h, d, z, mat) => { const m = new THREE.Mesh(STRETCHER_GEO, mat); m.scale.set(w, h, d); m.position.z = z; g.add(m); };
+    add(bed, 0.04, tall + 0.1, 0, BANDAGE_MAT); for (const z of [-1, 1]) add(reach, 0.08, 0.08, z * (tall / 2 + 0.05), POLE_MAT);
+    g.position.set(-at.x / sc, -0.04, 0); g.scale.setScalar(0.001); c.hurt[0].m.root.add(g);
+  }
+  const depth = crews.reduce((a, c) => a + 2 * c.deep + 0.5, 0); let z = lay.rz0 + (lay.rackBottom - lay.rz0) / 2 - depth / 2;
+  for (const c of crews) { c.to = V3(lay.rx0 + lay.regionW / 2, 0, z + c.deep + 0.25); z += 2 * c.deep + 0.5; }
+  return crews;
+}
+function updateCrew(c, dt) {
+  c.t += dt; c.up = smooth((c.t - 1.7) / 0.35); // gathered by 1.6 s, then one, two, lift
+  c.bed.scale.setScalar(Math.max(0.001, smooth((c.t - 1.1) / 0.3) / G.rackScale));
+  if (c.t > 2.2) c.x += c.dir * 6 * clamp((c.t - 2.2) / 0.5) * dt;
+  c.gone = c.t > 9 || V3(c.to.x + c.x - c.half, 0, c.to.z).project(camera).x > 1.05;
+}
+function updateDepart(p, dt) {
+  const D = p.dep; D.t += dt;
+  if (D.t < 0) return;
+  if (!D.said) { D.said = true; talk(p, 'bye'); }
+  if (D.crew) {
+    const c = D.crew; if (c.gone) { disposeModel(p); p.state = 'gone'; return; }
+    const k = smooth((D.t - 0.5) / 1.1);
+    p.sc = lerp(D.s0, G.rackScale, k); p.phase += dt * 15;
+    p.wp.lerpVectors(D.from, _v.copy(c.to).add(D.off), k); p.wp.x += c.x;
+    if (p.isPart) p.wp.y += Math.sin(k * Math.PI) * 0.6 + c.up * (TOP + 0.42) * p.sc + (c.x ? Math.abs(Math.sin(c.t * 15)) * 0.07 : 0) + 0.03;
+    else if (c.x && Math.random() < dt * 4) spawn('sweat', p.wp.clone().add(V3(0, 0.6, 0)), V3(-rand(0.5, 1.6), rand(1.6, 2.6), rand(-0.5, 0.5)), 0.6, 0.2, { g: 8 });
+    return;
+  }
+  if (D.t < D.hold) return;
+  const v = 9 * clamp((D.t - D.hold) / 0.5);
+  p.phase += dt * 15; p.wp.x += D.dir * v * dt;
+  p.wp.y = lerp(p.wp.y, surfAt(p.wp.x, p.wp.z), clamp(dt * 9));
+  const tail = p.m.root.position.clone(); tail.x -= D.dir * Math.hypot(p.w, p.h) * p.sc * 0.6;
+  if (D.t > 6 || tail.project(camera).x * D.dir > 1.05) { disposeModel(p); p.state = 'gone'; }
+}
+const departing = () => G.pieces.some(p => p.state === 'depart');
+
 function beginRestartSweep() {
   G.restartQueued = false;
   deselect(); hideGuide(); G.moves.length = 0;
   G.mode = 'restart'; G.modeT = 0;
   document.body.classList.add('cinema');
-  const entries = live().filter(p => p.m).map(p => {
-    const onBoard = !!p.pos, root = p.m.root;
-    const k = G.rackScale / BIN.scale * BIN_SHRINK, pose = choosePose(p, k);
-    const pts = pieceSamples(p, k, pose.q);
-    // Keep the lowest corner clear of even the raised lid while crossing the rim.
-    const entryY = BIN.H + 2.4 - Math.min(0, evalOrient(pieceCorners(p), pose.q).miny * k);
-    const reach = (Math.hypot(p.w, p.h) * 0.5 + 0.5) * p.sc;
-    p.tw = null; p.state = 'sweep'; p.tmpUntil = 0;
-    if (p.hasFace) setMood(p, onBoard ? boardMood(p) : 'scared');
-    return { p, onBoard, from: root.position.clone(), scale: p.sc, heading: p.heading, k, pose, pts, entryY, reach, ld: G.clock };
-  });
-  entries.sort((a, b) => a.from.distanceToSquared(BIN.root.position) - b.from.distanceToSquared(BIN.root.position));
-  const shadow = BOARD.group.getObjectByName('tray-shadow');
-  scene.add(shadow); // keep the shadow on the floor as the tray tips
-  for (const q of PUD) if (q.mesh.position.y >= BOARD.surf) STAIN.group.add(q.mesh);
-  G.restartSweep = { entries, shadow, tipped: false, nextThud: 0 };
-  lockBlinkT = 0; camMove(G.camGame, 0.45);
-  saveBin(); controls(); say();
+  const all = live().filter(p => p.m); sendOff(all);
+  G.restartSweep = { entries: [], crews: carryWounded(all) }; // nothing is thrown away
+  SND.whoosh && SND.whoosh();
+  camMove(G.camGame, 0.45); controls(); say();
 }
 function updateRestartSweep(dt) {
-  const sweep = G.restartSweep, t = G.modeT, bin = BIN.root.position;
-  const tilt = 0.43 * smoother((t - 0.58) / 0.52);
-  const axis = V3(bin.z, 0, -bin.x).normalize();
-  BOARD.group.quaternion.setFromAxisAngle(axis, tilt);
-  BOARD.group.position.y = BOARD.S * 0.5 * (Math.abs(axis.x) + Math.abs(axis.z)) * Math.sin(tilt);
-  STAIN.group.quaternion.copy(BOARD.group.quaternion); STAIN.group.position.copy(BOARD.group.position);
-  if (!sweep.tipped && tilt > 0) {
-    sweep.tipped = true; SND.bonk();
-    const witness = sweep.entries.find(e => e.onBoard && e.p.hasFace);
-    if (witness) SND.gasp(witness.p);
-  }
-  for (const [i, e] of sweep.entries.entries()) {
-    const p = e.p;
-    if (p.discarded) continue;
-    const u = clamp((t - 0.78 - 0.58 * i / Math.max(1, sweep.entries.length - 1)) / 1.32);
-    const root = p.m.root, aware = !e.onBoard || sweep.tipped;
-    if (p.hasFace) {
-      setMood(p, aware ? (u > 0.52 ? 'fall' : 'shock') : boardMood(p));
-      p.look = aware ? bin : camera.position;
-      poseArms(p, aware && u < 0.64 ? (u ? 'flail' : 'scared') : 'hide', dt);
-    }
-    poseLegs(p, u >= 0.64 ? 'hide' : u ? 'kick' : e.onBoard ? 'hide' : 'brake', dt);
-    root.position.copy(e.from);
-    if (e.onBoard) root.position.applyQuaternion(BOARD.group.quaternion).add(BOARD.group.position);
-    const rise = easeOut(u / 0.44), cross = smooth((u - 0.44) / 0.26), fall = easeIn((u - 0.70) / 0.30);
-    let landed;
-    let y = e.entryY + 0.25 * Math.sin(Math.PI * clamp(u / 0.70));
-    if (fall > 0) {
-      const landing = binLanding(p, e.k, e.pose, e.pts);
-      y = lerp(e.entryY, landing.y, fall);
-      if (u >= 1) landed = landing;
-    }
-    const target = BIN.body.localToWorld(V3(e.pose.x, y, e.pose.z));
-    // Distant pieces can travel as they rise. Ones beside the bin must lift first.
-    const dist = Math.hypot(root.position.x - target.x, root.position.z - target.z);
-    const approach = clamp(1 - (2 * BIN.scale + e.reach) / Math.max(0.001, dist));
-    const travel = lerp(approach * smooth(u / 0.54), 1, cross);
-    root.position.x = lerp(root.position.x, target.x, travel);
-    root.position.z = lerp(root.position.z, target.z, travel);
-    root.position.y = lerp(root.position.y, target.y, rise);
-    root.quaternion.setFromEuler(_e.set(0, e.heading, 0));
-    if (e.onBoard) root.quaternion.premultiply(BOARD.group.quaternion);
-    BIN.body.getWorldQuaternion(_q).multiply(e.pose.q);
-    root.quaternion.slerp(_q, rise);
-    p.sc = lerp(e.scale, e.k * BIN.scale, rise); root.scale.setScalar(p.sc);
-    if (rise === 1) {
-      p.m.body.position.set(0, 0, 0); p.m.body.rotation.set(0, 0, 0); p.m.body.scale.set(1, 1, 1);
-    }
-    p.wp.copy(root.position); updateFace(p, dt);
-    placeShadow(p, 0, root.position.y); p.m.shadow.visible = u < 0.65 && (!e.onBoard || u > 0.32);
-    if (landed) {
-      storeBinPiece(p, landed);
-      if (t >= sweep.nextThud) { SND.thud(); binKick(0.025); sweep.nextThud = t + 0.10; }
-    }
-  }
-  if (sweep.entries.some(e => !e.p.discarded)) return;
-  BOARD.group.rotation.set(0, 0, 0); BOARD.group.position.y = 0; BOARD.group.add(sweep.shadow);
-  STAIN.group.rotation.set(0, 0, 0); STAIN.group.position.y = 0;
-  for (const q of PUD) if (q.mesh.parent === STAIN.group) scene.add(q.mesh);
+  for (const c of G.restartSweep.crews) updateCrew(c, dt);
+  for (const p of G.pieces) if (p.state === 'depart') { updateDepart(p, dt); if (p.m) animatePiece(p, dt); }
+  if (departing()) return;
   G.restartSweep = null;
-  G.restartLidUntil = G.time + 0.72; // the runners' first footsteps overlap the still-open lid
   setupLevel(G.level); startIntro('restart');
 }
 
@@ -5114,19 +5200,20 @@ function startBeat() {
   for (const p of G.pieces) {
     if (p.discarded || p.state === 'gone') continue;
     if (p.pos) { p.cheerUntil = G.time + 1.45 + rand(0, .2); if (!p.isPart) setMood(p, 'cheer', 1.45); }
-    else if (!p.isPart) { setMood(p, 'hope'); p.shockAt = G.time + 0.18 + rand(0, .1); }
-    else if (p.hasFace) { p.shockAt = G.time + 0.25; }
+    else if (p.hasFace) setMood(p, 'cheer');
   }
   controls(); cutUI(); say('');
 }
 function updateBeat(dt) {
-  for (const p of G.pieces) {
-    if (!p.pos && p.state === 'rack') {
-      if (p.shockAt && G.time >= p.shockAt) { p.shockAt = 0; setMood(p, 'shock'); SND.gasp && SND.gasp(p); }
-      if (G.modeT > 1.3 && curMood(p) === 'shock') setMood(p, p.isPart ? 'hurt' : 'sad');
-    }
-  }
-  if (G.modeT > 1.45) { G.mode = 'dispose'; G.modeT = 0; for (const p of G.pieces) if (!p.pos && p.state === 'rack') setMood(p, p.isPart ? 'hurt' : 'sad'); say(); SND.armed && SND.armed(); controls(); cutUI(); }
+  if (G.modeT <= 1.45) return;
+  const picture = G.picture = finishedLayer(), bin = binSnapshot(); bin.clearClock = clearClock = G.clock;
+  const checkpoint = { clock: G.clock, frontier: Math.max(G.frontier, G.level + 1), tower: towerRecord(picture), bin };
+  G.frontier = checkpoint.frontier; picture.saving = true;
+  persistClear(checkpoint).then(saved => { picture.saved = saved; picture.saving = false; });
+  saveClearRecords(checkpoint); saveBin();
+  G.mode = 'cleared'; G.modeT = 0; G.selected = null; G.moves.length = 0;
+  sendOff(G.pieces.filter(p => !p.pos && p.m && !p.discarded && p.state !== 'gone'));
+  say(''); controls(); cutUI(); updateCount();
 }
 function leaveBeat() {
   G.mode = 'play'; G.modeT = 0;
@@ -5150,7 +5237,7 @@ function nextLevel() {
   buildPlate(layer); // the finished picture leaves its frame on a thin wooden plate
   const y0 = BOARD.surf + BOT * cs - PLATE; layer.position.set(0, y0, 0);
   const { d, recs, placed } = G.picture;
-  for (const p of placed) { layer.attach(p.m.root); p.m.shadow.visible = false; p.state = 'tower'; if (p.hasFace) setMood(p, p.isPart ? 'bitter' : 'cheer'); }
+  for (const p of placed) { layer.attach(p.m.root); p.m.shadow.visible = false; p.state = 'tower'; if (p.hasFace) setMood(p, p.isPart ? 'bitter' : 'cheer'); talk(p, 'bye'); }
   const dur = clamp(1.5 + (TOWER.height - PLINTH) * 0.03, 1.5, 2.8);
   G.lift = { layer, pieces: placed, d, recs, t: 0, dur, y0, landed: false, landT: 0 };
   if ((G.replay ? G.frontier : G.level + 1) === BIN_UNLOCK_LEVEL) {
@@ -5282,7 +5369,7 @@ function freezeTowerPiece(p) {
   const m = p.m; if (!m) return;
   m.shadow.visible = false; m.body.position.set(0, 0, 0); m.body.rotation.set(0, 0, 0); m.body.scale.set(1, 1, 1);
   for (const a of m.arms) a.visible = false; for (const l of m.legs) l.visible = false;
-  if (m.face) { p.mood = p.isPart ? 'bitter' : 'proud'; p.tmpUntil = 0; m.face.material = faceMat(p.mood, false); m.face.position.copy(m.face.userData.base); if (m.face.userData.decal) contortDecal(m.face, p, 0); for (const pu of m.pupils) pu.g.visible = false; }
+  if (m.face) { p.mood = p.isPart ? 'bruisedLaugh' : 'proud'; p.tmpUntil = 0; m.face.material = faceMat(p.mood, false); m.face.position.copy(m.face.userData.base); if (m.face.userData.decal) contortDecal(m.face, p, 0); for (const pu of m.pupils) pu.g.visible = false; }
 }
 function finishedLayer() { // the picture on the board, as it will go on the tower
   const n = G.N, placed = G.pieces.filter(p => p.pos);
@@ -5402,7 +5489,7 @@ function sciPlace() {
 // the edge of a cut face: paint and skin torn ragged, the layers under them torn a little shorter, fibres pulled out of the meat
 const RIM_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0, side: THREE.DoubleSide });
 const FIBRE_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0, side: THREE.DoubleSide, envMap: ENV, envMapIntensity: 0.4 }); ENV_USERS.push(FIBRE_MAT);
-function tornRim(q, pt, src, axis, k, loops, style) {
+function tornRim(q, pt, src, axis, k, loops, style) { if (CLEAN) return;
   if (!q || !q.m || !loops || !loops.length) return;
   const v = axis === 'v', at = v ? k - src.w / 2 : k - src.h / 2, dx = src.w / 2 - pt.x0 - pt.w / 2, dz = src.h / 2 - pt.y0 - pt.h / 2, nrm = pt.side ? -1 : 1;
   const P = (u, y, d) => v ? [at + nrm * d + dx, y, u + dz] : [u + dx, y, at + nrm * d + dz]; // (along the cut, up, out of the cut face) → this piece's own coordinates
@@ -6004,17 +6091,6 @@ function buildRustyScissors() {
   const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.1, 10), new THREE.MeshStandardMaterial({ color: 0x6a4228, roughness: 0.9, metalness: 0.2 })); screw.position.y = 0; g.add(screw);
   g.userData.halves = halves; g.visible = false; scene.add(g); return g;
 }
-let warmingTool=false;
-function warmBinTool() {
-  if (SCI_R || warmingTool || !G.rescue || !G.cutsLeft) return;
-  warmingTool=true;
-  const build=()=>{
-    warmingTool=false;
-    if (!SCI_R && G.rescue && !G.paused && !document.hidden && G.cutsLeft && !G.cut) SCI_R=buildRustyScissors();
-  };
-  if (window.requestIdleCallback) requestIdleCallback(build,{timeout:900});
-  else setTimeout(build,250);
-}
 function pickScissors(rusty) {
   if (rusty) { if (!SCI_R) SCI_R = buildRustyScissors(); SCI = SCI_R; if (SCI_C) SCI_C.visible = false; }
   else { if (!SCI_C) SCI_C = buildScissors(); SCI = SCI_C; if (SCI_R) SCI_R.visible = false; }
@@ -6028,15 +6104,16 @@ function pickScissors(rusty) {
 
 function startCutFx(p, seam) {
   const c = G.cut; c.mode = 'anim'; G.cutsLeft--; cutUI(); controls(); hideGuide(); say('');
-  const style = window.__cutStyle || (Math.random() < 0.5 ? 'scissors' : 'tear');
+  const style = window.__cutStyle || c.film; // __cutStyle can still ask for the old 'scissors' or 'tear'
   const runs = seamRuns(p, seam);
   p.state = 'cutfx';
   const F = c.fx = { style, t: 0, p, seam, runs, parts: null, shake: 0.4, snips: 0, done: false, u0: runs[0].u0, u1: runs[runs.length - 1].u1, trem: 0.6, srcW: p.w, srcH: p.h, fired: new Set(), follow: { t: 0, tgt: null, d: 0 }, color: p.color };
   try { localStorage.setItem(G.rescue ? 'bp.bin.cutKnown' : 'bp.cutKnown', '1'); } catch (e) { }
-  F.kind = style === 'scissors' ? (G.rescue ? 'rusty' : 'clean') : (G.rescue ? 'tearBin' : 'tear'); F.K = CUTK[F.kind];
+  F.kind = FILMS[style] ? style : style === 'scissors' ? (G.rescue ? 'rusty' : 'clean') : (G.rescue ? 'tearBin' : 'tear'); F.K = CUTK[F.kind];
   F.dir = style === 'scissors' && seam.axis === 'v' ? 1 : (seam.dir < 0 ? -1 : 1); // it goes the way the finger went
   F.ua = F.dir > 0 ? F.u0 : F.u1; F.len = F.u1 - F.u0;
   p.binFace = G.rescue ? (window.__binFace ?? ((Math.random() * 3) | 0)) : -1; p.crack = 0; // down in the bin each one takes it its own way
+  if (FILMS[style]) { startFilm(F); return; }
   splitStart(F);
   if (style === 'scissors') {
     pickScissors(F.kind === 'rusty'); drawSmears();
@@ -6408,6 +6485,7 @@ function refreshCutArt() {
 
 function updateCutFx(dt) {
   const c = G.cut; if (!c || c.mode !== 'anim') return; const F = c.fx; F.t += dt;
+  if (F.film) { updateFilm(F, dt); return; }
   if (F.kind === 'tear') { tearMain(F,dt); return; }
   if (!F.parts) {
     if (F.style === 'scissors') { if (F.kind === 'rusty') sciRusty(F, dt); else sciClean(F, dt); } else tearRun(F, dt);
@@ -6429,6 +6507,117 @@ function updateCutFx(dt) {
   const after = kk - (G.rescue ? 0.4 : 0);
   woundAftermath(F, after); followWound(F, dt);
   if (after > 2 && !F.done) finishCut(F);
+}
+
+/* ---------- 15c. the cut as a film clip: a flurry of punches, or a run of sword strokes ----------
+   The clip plays above the block while the block underneath takes every hit. Seconds are game time, so a missing or
+   refused video changes nothing else. */
+const FILMS = {
+  punch: { src: 'cut-punch.mp4', dur: 3.3, ratio: 498 / 358 },
+  slash: { src: 'cut-slash.mp4', dur: 3.05, ratio: 498 / 280 },
+};
+const LAST_AT = 0.14, LAST_HOLD = 0.9; // nice_sound: a click at 0.14 s, and the voice 0.9 s after it
+let FILM = null; // the one running now
+function filmEl(kind) {
+  const f = FILMS[kind]; if (f.el) return f.el;
+  const v = f.el = document.createElement('video');
+  v.className = 'cutfilm'; v.style.setProperty('--ratio', f.ratio); v.muted = v.playsInline = true; v.preload = 'auto'; v.src = f.src; v.setAttribute('aria-hidden', 'true');
+  document.body.append(v); return v;
+}
+function filmPose(p) { // further back than the scissors' close-up, with the block low on the screen: the clip, then the fire, goes above it
+  const w = woundCam(p), out = w.pos.clone().sub(w.target), d = out.length() * 1.7; out.normalize();
+  const up = V3(0, 1, 0).addScaledVector(out, -out.y).normalize();
+  w.target.addScaledVector(up, 2 * d * Math.tan(w.fov * Math.PI / 360) * 0.24); w.pos.copy(w.target).addScaledVector(out, d);
+  return w;
+}
+function startFilm(F) {
+  const p = F.p, v = filmEl(F.style), marks = new THREE.Group();
+  dropBinPrep(G.cut);
+  marks.position.copy(p.m.root.position); marks.scale.setScalar(p.sc); scene.add(marks);
+  FILM = F.film = { kind: F.style, next: 0.3, n: 0, marks, held: false };
+  v.currentTime = 0; v.play().catch(() => { }); v.classList.add('on');
+  camMove(filmPose(p), 0.45); setMood(p, 'flinch'); F.trem = 0.4;
+}
+function endFilm() {
+  for (const m of FILM.marks.children) m.material.dispose();
+  scene.remove(FILM.marks); FILMS[FILM.kind].el.pause(); FILMS[FILM.kind].el.classList.remove('on'); FILM = null;
+}
+function flashScreen() { const el = document.createElement('div'); el.className = 'cutflash'; el.onanimationend = () => el.remove(); document.body.append(el); }
+// Mark the block's own skin. The halves are cut from the same picture, so the marks stay with them.
+function paintTop(p, draw) {
+  const t = p.m.topTex; let cv = t.image;
+  if (!cv.getContext) { cv = makeCanvas(t.image.width, t.image.height); cv.getContext('2d').putImageData(t.image, 0, 0); t.image = cv; }
+  const c = cv.getContext('2d'); c.save(); c.scale(cv.width / p.w, cv.height / p.h); c.translate(p.w / 2, p.h / 2); draw(c); c.restore(); t.needsUpdate = true;
+}
+const STROKE_GEO = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+function strokeTex(glow, edge) { // a blade's path: pointed at both ends, white hot along the middle
+  return canvasTex(512, 64, c => { for (const [w, col] of [[31, glow], [17, edge], [7, '#fff']]) { c.fillStyle = col; c.beginPath(); c.moveTo(0, 32); c.quadraticCurveTo(290, 32 - w * 2, 512, 32); c.quadraticCurveTo(290, 32 + w * 2, 0, 32); c.fill(); } });
+}
+const STROKE = strokeTex('rgba(40,190,150,.35)', 'rgba(120,245,205,.75)'), LAST_STROKE = strokeTex('rgba(255,176,40,.5)', 'rgba(255,238,150,.95)');
+function addStroke(x, z, angle, len, width, last) {
+  const m = new THREE.Mesh(STROKE_GEO, new THREE.MeshBasicMaterial({ map: last ? LAST_STROKE : STROKE, transparent: true, depthTest: false, depthWrite: false }));
+  m.position.set(x, TOP + 0.05, z); m.rotation.y = -angle; m.renderOrder = last ? 11 : 10; m.userData = { at: G.time, len, width, last }; m.scale.set(0.01, 1, width);
+  FILM.marks.add(m);
+}
+function updateStrokes(F) {
+  const lastIn = FILM.marks.children.some(m => m.userData.last), gone = F.parts ? 1 - clamp((F.t - F.tSep) / 0.5) : 1;
+  for (const m of FILM.marks.children) {
+    const u = m.userData, age = G.time - u.at;
+    m.scale.x = Math.max(0.01, u.len * easeOut(clamp(age / 0.08)));
+    m.scale.z = u.width * (u.last ? 1 + 0.12 * Math.sin(age * 30) : lerp(1, 0.55, clamp(age / 0.3)));
+    m.material.opacity = gone * (u.last ? 1 : lastIn ? 0.45 : lerp(1, 0.7, clamp(age / 0.3)));
+  }
+}
+function filmHit(F) {
+  const p = F.p, M = F.film, [cx, cy] = p.cells[Math.floor(Math.random() * p.cells.length)];
+  const x = cx + rand(0.15, 0.85) - p.w / 2, z = cy + rand(0.15, 0.85) - p.h / 2; M.n++;
+  if (M.kind === 'punch') {
+    M.next = F.t + 0.12; SND.punch(p); F.shake = 1.4; p.fxBy = -0.1; p.tiltX = clamp(z / p.h) * 0.3 + rand(-0.08, 0.08); p.tiltZ = -clamp(x / p.w) * 0.3 + rand(-0.08, 0.08);
+    const at = p.m.body.localToWorld(V3(x, TOP + 0.1, z));
+    spawn('star', at, V3(rand(-2, 2), rand(2, 4), rand(-1, 1)), 0.45, 0.34 * p.sc, { g: 9, spin: rand(-8, 8) }); spawn('spark', at, V3(), 0.14, 1.1 * p.sc, { g: 0, grow: 0.6 });
+    if (M.n % 3 === 0) paintTop(p, c => softOval(c, x, z, rand(0.24, 0.4), rand(0.2, 0.32), [[0, 'rgba(64,22,92,.62)'], [0.65, 'rgba(92,40,120,.4)'], [1, 'rgba(120,96,50,0)']]));
+    setMood(p, M.n % 6 < 3 ? 'flinch' : 'dizzy');
+  } else {
+    M.next = F.t + 0.22; SND.slice(); F.shake = 0.8; p.fxBy = -0.05;
+    const a = rand(0, Math.PI), len = Math.max(p.w, p.h) * rand(0.9, 1.35);
+    addStroke(x, z, a, len, 0.26, false);
+    paintTop(p, c => { const dx = Math.cos(a) * len * 0.42, dz = Math.sin(a) * len * 0.42; c.lineCap = 'round';
+      for (const [w, col, o] of [[0.055, 'rgba(255,244,225,.75)', 0.025], [0.04, 'rgba(70,62,88,.6)', 0]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(x - dx, z - dz + o); c.lineTo(x + dx, z + dz + o); c.stroke(); } });
+  }
+}
+function openUp(F) { // the two halves come away, beaten up and grinning
+  F.parts = performCut(F.p, F.seam); F.tSep = F.t; F.trem = 0;
+  for (const q of F.parts) { q.state = 'cutfx'; q.fxBase = q.wp.clone(); q.fxArms = 'cheer'; setMood(q, 'hurt'); }
+}
+function blaze(F, k, dt) { // a pillar of fire, then the smoke it leaves; the camera looks down on it, so it climbs the screen, not just the air
+  const sc = G.cut.sc, at = F.film.marks.position, R = 0.42 * Math.max(F.srcW, F.srcH) * sc, up = V3().setFromMatrixColumn(camera.matrixWorld, 1), rise = (x, v) => up.clone().multiplyScalar(v).add(V3(x, 0, 0)), ring = r => { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * r; return at.clone().add(V3(Math.cos(a) * d, rand(0, 0.4), Math.sin(a) * d)); };
+  const many = (rate, fn) => { for (let n = rate * dt; n > 0; n--) if (Math.random() < n) fn(); };
+  if (k < 1.1) many(210, () => spawn('fire', ring(R), rise(rand(-0.35, 0.35), rand(5, 13) * sc), rand(0.45, 0.8), rand(0.9, 1.7) * sc, { g: 0, grow: -0.45, spin: rand(-4, 4), op: 0.95 }));
+  if (k > 0.25 && k < 1.7) many(34, () => spawn('smoke', ring(R * 1.2).addScaledVector(up, rand(2, 6) * sc), rise(rand(-0.9, 0.9), rand(1.6, 3.4) * sc), rand(0.9, 1.5), rand(1.1, 1.8) * sc, { g: 0, grow: 1.3, spin: rand(-1, 1), op: 0.7 }));
+}
+function updateFilm(F, dt) {
+  const M = F.film, p = F.p, f = FILMS[M.kind], once = (k, fn) => { if (!F.fired.has(k)) { F.fired.add(k); fn(); } };
+  if (M.held) { M.held = false; if (F.t < f.dur) f.el.play().catch(() => { }); } // back from the pause menu
+  if (!F.parts) {
+    if (F.t < f.dur) { if (F.t >= M.next) filmHit(F); }
+    else if (M.kind === 'punch') { f.el.classList.remove('on'); flashScreen(); SND.boom(); SND.clip('run', 0.45); sparkBurst(M.marks.position, 16, 1.2, 0.5); openUp(F); }
+    else {
+      once('off', () => { f.el.classList.remove('on'); SND.clip('nice'); });
+      if (F.t >= f.dur + LAST_AT) once('last', () => { // the one that cuts: along the seam, the longest and the brightest
+        const v = F.seam.axis === 'v', off = F.seam.k - (v ? p.w : p.h) / 2;
+        addStroke(v ? off : 0, v ? 0 : off, v ? Math.PI / 2 : 0, (v ? p.h : p.w) + 2.2, 0.62, true); flashScreen(); SND.slice(1.6);
+      });
+      F.shake = F.trem = 0; // everything holds still on the marks until the voice
+      if (F.t >= f.dur + LAST_AT + LAST_HOLD) { sparkBurst(M.marks.position, 12, 1, 0.4); openUp(F); }
+    }
+    const d = Math.exp(-dt * 13); p.fxBy = (p.fxBy || 0) * d; p.tiltX = (p.tiltX || 0) * d; p.tiltZ = (p.tiltZ || 0) * d; F.shake *= Math.exp(-dt * 4);
+  } else {
+    const k = F.t - F.tSep; F.shake = 0; pushApart(F, 0.44 * easeOut(clamp(k / 0.35)), 0);
+    for (const q of F.parts) q.fxBy = k > 0.5 ? Math.abs(Math.sin(k * 7 + q.seed)) * 0.14 : 0; // hopping about, pleased with themselves
+    if (M.kind === 'punch') blaze(F, k, dt);
+    if (k > (M.kind === 'punch' ? 2.9 : 1.7)) { for (const q of F.parts) q.fxBy = 0; finishCut(F); return; }
+  }
+  updateStrokes(F);
 }
 
 // how far along the seam a point the finger touched lies (for which way the cut goes)
@@ -6775,7 +6964,7 @@ function recFace(r, parts) {
   const show = !!fs && (r.face !== false || !!r.fd);
   return { spec: show ? fs : null, alive: show && fs.feats && r.face !== false };
 }
-function recFaceOpts(r, parts) { const f = recFace(r, parts); return { hasFace: f.alive, faceSpec: f.spec }; }
+function recFaceOpts() { return { hasFace: true, faceSpec: null }; }
 function mainPart(ps) { return ps.find(q => q.faceMain && q.hasFace) || ps.find(q => q.hasFace) || ps[0]; }
 
 // The face drawn onto a slab's top: the slab's own vertices (so it moves and tears with them), the top of its caps only, mapped
@@ -6921,7 +7110,7 @@ function flAdd(pos, vel, size, ci, tear, depth) {
   flInit(); const L = tear ? FL.tears : FL.drops; if (L.length >= (tear ? 90 : FL.cap)) L.shift();
   L.push({ p: pos.clone(), v: vel.clone(), s0: size, r: size * (tear || depth ? 0.3 : 0.41), ci, t: 0, depth: depth || 0, wob: Math.random() * TAU });
 }
-function juiceDrop(pos, ci, vel, size = 0.075) { flAdd(pos, vel, size, ci, false, 0); }
+function juiceDrop(pos, ci, vel, size = 0.075) { if (CLEAN) return; flAdd(pos, vel, size, ci, false, 0); }
 function tearDrop(pos, vel, size = 0.04) { flAdd(pos, vel, size, -1, true, 0); }
 function flLand(d, gy, tear) {
   const at = V3(d.p.x, gy, d.p.z), sp = d.v.length();
@@ -7247,9 +7436,9 @@ function updateGore(F) {
 
 /* ---------- 20. per-frame game update ---------- */
 function updateGame(dt) {
-  G.time += dt; G.modeT += dt;
+  G.time += dt; G.modeT += dt; updateTalk(dt);
+  if (FILM && G.cut?.fx?.film !== FILM) endFilm(); // the level can also be left in the middle of one
   if (binStage) { binWorldTick(dt); SND.pumpBinAudio(); }
-  if (G.rescue && !SCI_R && !G.cut && (G.rescue.phase === 'fall' || G.rescue.phase === 'play')) warmBinTool();
   if (BINW?.entering || (G.rescue && G.rescue.phase !== 'play')) {
     // Selection is a separate scene mesh. These frames bypass updateGuide.
     clearSelectionHalo(); updateRescue(dt); return;
@@ -7265,7 +7454,7 @@ function updateGame(dt) {
     let done = true; for (const p of G.pieces) { if (p.state === 'run') { updateRun(p, dt); done = false; } else if (p.state === 'pant' && p.pantT < 0.9) done = false; }
     if (done && G.introCamStarted && G.camT >= 1) introDone();
   } else if (G.mode === 'beat') updateBeat(dt);
-  else if (G.mode === 'cleared') { if (G.modeT > 0.9 && BIN.open < 0.05 && !G.clearShown) showClear(); }
+  else if (G.mode === 'cleared') { if (G.modeT > 0.9 && !departing() && !G.picture.saving && !G.clearShown) showClear(); }
   else if (G.mode === 'lift') updateLift(dt);
   updateCutFx(dt); updateDoom();
   for (const p of G.pieces) {
@@ -7273,6 +7462,7 @@ function updateGame(dt) {
     if (p.state === 'tween') updateTween(p, dt);
     if (p.state === 'held' && p.lastWp) { p.vel.lerp(_v.copy(p.wp).sub(p.lastWp).multiplyScalar(1 / Math.max(dt, 1e-3)), clamp(dt * 10)); p.lastWp.copy(p.wp); }
     if (p.state === 'drop') updateDrop(p, dt);
+    if (p.state === 'depart') { updateDepart(p, dt); if (!p.m) continue; }
     animatePiece(p, dt);
     if (p.flinch && G.time - p.flinch < 0.35) { const k = (G.time - p.flinch) / 0.35; p.m.body.position.y += Math.sin(k * Math.PI) * 0.16; }
     if (p.isPart) updateDrips(p, dt);
@@ -7306,7 +7496,7 @@ function cutKnown() { try { return localStorage.getItem('bp.cutKnown') === '1' |
 const SND = (() => {
   let ctx = null, master = null, bus = null, verbIn = null, noiseBuf = null, on = true, musicIn = null, musicRoom = null, tinIn = null, vgain = null;
   try { on = localStorage.getItem('bp.sound') !== 'off'; } catch (e) { }
-  const recent = { step: [], hop: [], drip: [], snip: [] };
+  const recent = { step: [], hop: [], drip: [], snip: [], punch: [], talk: [] };
   function makeIR(sec, decay) {
     const len = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay) * (i < ctx.sampleRate * 0.012 ? i / (ctx.sampleRate * 0.012) : 1); }
@@ -7400,7 +7590,19 @@ const SND = (() => {
   document.addEventListener('visibilitychange', resumeAudio);
   document.addEventListener('pointerup', resumeAudio, true);
   document.addEventListener('keydown', resumeAudio, true);
-  function unlock() { if (!init()) return; resumeAudio(); PIANO.load(); SCREAM.load(); }
+  function unlock() { if (!init()) return; resumeAudio(); PIANO.load(); SCREAM.load(); loadClips(); }
+  const CLIPS = {}; // the recordings in cut-sounds.js, decoded once
+  function loadClips() {
+    for (const [name, b64] of Object.entries(window.__CUT_SOUNDS__ || {})) {
+      if (name in CLIPS) continue; CLIPS[name] = null;
+      ctx.decodeAudioData(Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)).buffer, b => { CLIPS[name] = b; }, () => { delete CLIPS[name]; });
+    }
+  }
+  function call(kind, p) {
+    const b = CLIPS[kind + Math.floor(Math.random() * 3)];
+    if (!ready() || !b || !limit('talk', 3, 420)) return;
+    const s = ctx.createBufferSource(); s.buffer = b; s.playbackRate.value = rand(0.96, 1.14); out(s, panOf(p), 0.1); s.start();
+  }
   // Only the flight and the furnace are skippable. Gate their direct and
   // reverb sends together, including any voices already scheduled to start later.
   let kilnMix = null, routingKiln = false;
@@ -8048,6 +8250,16 @@ const SND = (() => {
       tone('sine', 150, 120, t, 0.002, 0.12, 0.28 * i, { wet: 0.1 });
       for (const [f, g] of [[985, .035], [1540, .028], [2390, .02], [3120, .012]]) tone('sine', f, f * 0.995, t, 0.002, 0.4, g * i, { wet: 0.25 });
     },
+    clip(name, at = 0) { if (!ready() || !CLIPS[name]) return; const s = ctx.createBufferSource(); s.buffer = CLIPS[name]; out(s, 0, 0); s.start(now() + at); },
+    punch(p) { if (!ready() || !limit('punch', 4, 300)) return; const t = now(), pan = panOf(p), k = rand(0.85, 1.2); tone('sine', 190 * k, 58, t, 0.002, 0.13, 0.5, { pan, wet: 0.06 }); noise(t, 0.001, 0.06, 0.4, 'lowpass', 2600 * k, 500, 0.8, { pan, wet: 0.08 }); },
+    slice(k = 1) { if (!ready()) return; const t = now(); noise(t, 0.012, 0.13, 0.26 * k, 'bandpass', 2400, 8800, 1.4, { wet: 0.2 }); for (const f of [3150, 4720]) tone('triangle', f, f * 0.97, t + 0.02, 0.002, 0.22 * k, 0.035 * k, { wet: 0.35 }); },
+    boom() {
+      if (!ready()) return; const t = now();
+      noise(t, 0.001, 0.1, 0.7, 'highpass', 900, 2400, 0.7, { wet: 0.2 }); noise(t, 0.004, 1.7, 0.95, 'lowpass', 1900, 70, 0.7, { wet: 0.35 });
+      tone('sine', 125, 27, t, 0.004, 1.2, 0.9, { wet: 0.2 }); noise(t + 0.25, 0.3, 1.1, 0.16, 'bandpass', 700, 260, 0.8, { wet: 0.3 }); // the blast, then the fire roaring
+    },
+    hello(p) { call('hi', p); }, // recorded calls; each plays a little higher or lower
+    bye(p) { call('bye', p); },
     whoosh() { if (!ready()) return; const t = now(); noise(t, 0.05, 0.22, 0.14, 'bandpass', 600, 2600, 1.3, { wet: 0.1 }); },
     thud() {
       if (!ready()) return; const t = now() + 0.005;
@@ -8485,7 +8697,7 @@ const SND = (() => {
       return { peak, rms: Math.sqrt(sum / n), len: last / 44100, err, data: raw ? Array.from(d) : undefined };
     },
   };
-  const MULT = { step: 1.7, pant: 1.8, skid: 3, trip: 4, bonk: 1.9, hop: 2.2, lift: 2.3, place: 2.3, nope: 0.65, undo: 2.4, complete: 1.35, gasp: 3.2, armed: 4, sensor: 2.2, whoosh: 2.2, thud: 1.6, whimper: 2.6, fanfare: 1.1, ui: 3, lidShut: 2.6, motor: 1.5, snipOpen: 1.6, snip: 1.5, tear: 1.25, rip: 1.5, scream: 2.6, yelp: 2.6, groan: 2.6, moan: 2.6, crunch: 2.3, sob: 2.4, drip: 2.2, knock: 2.5, muffled: 3.2, dive: 2, binLand: 2.2, rise: 1.8, kiln: 2.2, sizzle: 1.6, tileLay: 2.3, heartbeat: 1.5, pour: 1.20, chime: 1.4, lidAbove: 3.2, fallWhoosh: 2.0, spent: 2.0, splat: 1.35, murmur: 2.7, cough: 3, sniff: 2.7, sigh: 3.3, mudBlub: 2.4, binCreak: 1.6, moldKnock: 2, glazeSplat: 1.5, pourEnd: 1.15, gulp: 1.85, cheerDrown: 1.7, blop: 1.25, plip: 1.85, screamChorus: 1.8, boil: 1.8, seogeok: 1.6, tteudeuk: 1.6, tteudeukWet: 1.6, fiberPop: 1.8, stretchCreak: 2, rustyCreak: 1.8, dullBite: 1.8, grind: 1.8, slipSqueak: 1.8, wetSquelch: 1.8, toothCrack: 1.8, shardTick: 2, sniffle: 2.4, snotPop: 2.2, sobWail: 2.2 };
+  const MULT = { step: 1.7, pant: 1.8, skid: 3, trip: 4, bonk: 1.9, hop: 2.2, lift: 2.3, place: 2.3, nope: 0.65, undo: 2.4, complete: 1.35, gasp: 3.2, armed: 4, sensor: 2.2, whoosh: 2.2, thud: 1.6, whimper: 2.6, fanfare: 1.1, punch: 2.2, slice: 3.2, boom: 1.3, ui: 3, lidShut: 2.6, motor: 1.5, snipOpen: 1.6, snip: 1.5, tear: 1.25, rip: 1.5, scream: 2.6, yelp: 2.6, groan: 2.6, moan: 2.6, crunch: 2.3, sob: 2.4, drip: 2.2, knock: 2.5, muffled: 3.2, dive: 2, binLand: 2.2, rise: 1.8, kiln: 2.2, sizzle: 1.6, tileLay: 2.3, heartbeat: 1.5, pour: 1.20, chime: 1.4, lidAbove: 3.2, fallWhoosh: 2.0, spent: 2.0, splat: 1.35, murmur: 2.7, cough: 3, sniff: 2.7, sigh: 3.3, mudBlub: 2.4, binCreak: 1.6, moldKnock: 2, glazeSplat: 1.5, pourEnd: 1.15, gulp: 1.85, cheerDrown: 1.7, blop: 1.25, plip: 1.85, screamChorus: 1.8, boil: 1.8, seogeok: 1.6, tteudeuk: 1.6, tteudeukWet: 1.6, fiberPop: 1.8, stretchCreak: 2, rustyCreak: 1.8, dullBite: 1.8, grind: 1.8, slipSqueak: 1.8, wetSquelch: 1.8, toothCrack: 1.8, shardTick: 2, sniffle: 2.4, snotPop: 2.2, sobWail: 2.2 };
   // Cut effects share the same transients as the cries. Leave falls, music and the main board alone.
   const BIN_CUT_MIX = {
     tteudeukWet:0.54, dullBite:0.55, wetSquelch:0.60, grind:0.68, slipSqueak:0.62, rustyCreak:0.10,
@@ -8524,6 +8736,8 @@ const SND = (() => {
       } finally { VOL = prev; }
     };
   }
+  // A cut piece grins and bears it: it makes none of the crying sounds.
+  for (const k of ['whimper', 'yelp', 'scream', 'moan', 'groan', 'sob', 'gasp']) { const f = api[k]; api[k] = function (p, ...a) { if (!p?.isPart) return f.call(this, p, ...a); }; }
   return api;
 })();
 
@@ -8570,11 +8784,12 @@ $('#helpBtn').addEventListener('click', () => {
   if (h && h.kind === 'unknown') { say('hint.unknown', true); return; }
   G.guide = h; if (G.guide) { showGuide(); SND.ui(); } say();
 });
-$('#cutBtn').addEventListener('click', () => {
+for (const b of CUT_BTNS) b.addEventListener('click', () => {
+  const film = b.dataset.film;
   SND.unlock();
-  if (G.cut) { if (G.cut.mode !== 'anim') { exitCutMode(); SND.ui(); } return; }
+  if (G.cut) { if (G.cut.mode !== 'anim') { if (G.cut.film === film) exitCutMode(); else { G.cut.film = film; cutUI(); } SND.ui(); } return; }
   if (G.cutsLeft <= 0) { say('hint.noCuts', true, 3.2); return; }
-  enterCutMode();
+  enterCutMode(film);
 });
 function soundUI() { $('#waves').setAttribute('d', SND.on ? 'M15.5 9q2.2 3 0 6M18.5 6.5q4 5.5 0 11' : 'M15.5 9.5l5 5m0-5-5 5'); gameText.bind($('#soundBtn'), SND.on ? 'mute' : 'unmute', {}, 'aria-label'); }
 $('#soundBtn').addEventListener('click', () => { SND.unlock(); SND.toggle(); soundUI(); SND.ui(); });
@@ -8828,7 +9043,7 @@ canvas.addEventListener('webglcontextrestored', () => {
 
 /* ---------- 23. boot + loop ---------- */
 // The bin is available to everyone from this level onward, including returning players.
-const BIN_UNLOCK_LEVEL = 20;
+const BIN_UNLOCK_LEVEL = Infinity; // the bin is gone from the game, so the world inside it never opens (it was 20)
 const BIN_SCRIPT = 'bin.js?v=23';
 const BIN_RETRY_MS = [1500, 4000, 10000];
 let binRequest = null, binRetryTimer = 0, binFailures = 0, binLoadLevel = 0, binTapAfter = 0;
@@ -8985,17 +9200,8 @@ const PaperDoor = (() => {
   let found=false, liftAt=0, bigUntil=0, watching=null, gaze=null, tipTime=0;
   let inside=false, closing=false, film=null, wait=0, finger=null, stepId=0;
   try { found=localStorage.getItem(key)==='1'; } catch {}
-  // Utopia opens from level 25, and only to those who have been down in the bin.
-  // Anyone who has already found the corner keeps it, whatever their level.
-  let binSeen=false, binCheck=-1;
-  function binVisited(){
-    if(binSeen)return true;
-    if(G.time<binCheck)return false;
-    binCheck=G.time+1;
-    return binSeen=!!(binStage?.visitedBin?.()||readRecord('bp.bin.visited')||readRecord('bp.bin.cutKnown')||
-      readRecord('bp.bin.filmSeen')||readRecord('bp.tiles')?.list?.length);
-  }
-  const unlocked=()=>found||(Math.max(G.level,G.frontier||0)>=unlock&&binVisited());
+  // Utopia opens from level 25. Anyone who has already found the corner keeps it, whatever their level.
+  const unlocked=()=>found||Math.max(G.level,G.frontier||0)>=unlock;
   const ready=()=>unlocked() && !G.rescue && !BINW?.entering && !BINW?.exiting &&
      !G.cut && !G.restartQueued && !G.restartSweep && !G.hold && !G.dropping &&
      (G.mode==='play'||G.mode==='dispose') && !inside && !lost;
@@ -9282,7 +9488,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   let dt = (now - last) / 1000; last = now; if (!(dt > 0)) dt = 0; if (dt > 0.05) dt = 0.05;
   if (lost || MANUAL || PaperDoor.inside) return;
-  if (!G.paused) tick(dt);
+  if (!G.paused) tick(dt); else if (FILM && !FILM.held) { FILM.held = true; FILMS[FILM.kind].el.pause(); }
   renderer.render(scene, camera);
 }
 boot(await openClearRecord());
@@ -9290,7 +9496,7 @@ warmBoardOverlays();
 $('#startBtn').disabled = false;
 requestAnimationFrame(frame);
 // test hooks (harmless in production)
-window.__bp = { get rescue() { return binStage; }, paperDoor: PaperDoor, meatTex: ci => meatTextures(ci), partsFor, sliceBlock, seamRuns, meatCount: () => meatCache.size, G, BINS, TOWER, STAIN, SMEAR, addStain, saveStains, drawSmears, addSmear, juiceBurst, BOARD, nextLevel, updateLift, BOARD_cs: () => BOARD.cs, setupLevel, startIntro, isFull, fits, gridWorld, putDown, startDrop, nextLevel, screenOf, BIN, camera, levelSpec, buildPuzzle, SND, resize, computeLayout, findHint, enterCutMode, chooseCutTarget, startCutFx, seamFromStroke, planeHit, cutPlaneY, saveBin, binLevelStart, towerCam, setCam, setMood, drawFace,
+window.__bp = { cutOptions, talk, get talking() { return TALK.length; }, get film() { return FILM; }, get rescue() { return binStage; }, paperDoor: PaperDoor, meatTex: ci => meatTextures(ci), partsFor, sliceBlock, seamRuns, meatCount: () => meatCache.size, G, BINS, TOWER, STAIN, SMEAR, addStain, saveStains, drawSmears, addSmear, juiceBurst, BOARD, nextLevel, updateLift, BOARD_cs: () => BOARD.cs, setupLevel, startIntro, isFull, fits, gridWorld, putDown, startDrop, nextLevel, screenOf, BIN, camera, levelSpec, buildPuzzle, SND, resize, computeLayout, findHint, enterCutMode, chooseCutTarget, startCutFx, seamFromStroke, planeHit, cutPlaneY, saveBin, binLevelStart, towerCam, setCam, setMood, drawFace,
   manual(v) { MANUAL = v; last = performance.now(); },
   advance(sec, fps = 60) { const n = Math.max(1, Math.round(sec * fps)); for (let i = 0; i < n; i++) if (!G.paused) tick(1 / fps); renderer.render(scene, camera); },
   render() { renderer.render(scene, camera); } };
